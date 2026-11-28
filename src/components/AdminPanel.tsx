@@ -1,5 +1,4 @@
 import { useState, useEffect, FormEvent, useRef, ChangeEvent } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Book, ContactMessage, NewsletterSubscriber, UserProfile, TranslationSet } from '../types';
 import {
@@ -10,8 +9,6 @@ import {
   deleteNewsletterSubscriberInFirestore,
 } from '../firebase';
 import { Plus, Edit, Trash2, CheckCircle, BarChart3, Users, BookOpen, Star, Upload, Sparkles, FolderPlus, Globe, X, FileText, Check, Loader2, Mail, MessageSquare } from 'lucide-react';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 interface AdminPanelProps {
   t: TranslationSet;
@@ -302,9 +299,11 @@ export default function AdminPanel({
       };
       reader.readAsDataURL(file);
 
-      // Extract real text pages from PDF using pdfjs-dist
+      // Extract real text pages from PDF using pdfjs-dist (loaded lazily on demand)
       if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
         try {
+          const pdfjsLib = await import('pdfjs-dist');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
           const buffer = await file.arrayBuffer();
           const pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
           if (pdfDoc.numPages > 0) {

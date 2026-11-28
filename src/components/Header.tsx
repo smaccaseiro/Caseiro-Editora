@@ -287,8 +287,37 @@ export default function Header({
             )}
           </div>
 
-          {/* Mobile Menu Button */}
-          <div className="flex lg:hidden items-center space-x-2">
+          {/* Mobile Quick Actions & Menu Button */}
+          <div className="flex lg:hidden items-center space-x-1.5">
+            {user?.isAdmin ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminMode(true);
+                  setActiveTab('admin');
+                  setMobileMenuOpen(false);
+                }}
+                className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'admin'
+                    ? 'bg-brand-gold text-brand-dark border-brand-gold'
+                    : 'bg-brand-gold/15 text-brand-gold border-brand-gold/40'
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Admin</span>
+              </button>
+            ) : !user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenAuth();
+                  setMobileMenuOpen(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-brand-gold text-brand-dark text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t.login}
+              </button>
+            ) : null}
             <PWAInstallButton />
             <button
               type="button"

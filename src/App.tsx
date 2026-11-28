@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, MouseEvent } from 'react';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
 import { translations } from './data/translations';
 import { initialBooks } from './data/initialBooks';
 import { Book, UserProfile, AppLanguage } from './types';
@@ -161,8 +161,14 @@ export default function App() {
     }
   }, [theme]);
 
-  // Firebase Auth listener
+  // Firebase Auth listener (supports both popup and mobile redirect fallback)
   useEffect(() => {
+    getRedirectResult(auth).catch((err) => {
+      if (err?.code) {
+        console.warn('Erro ao processar retorno de login Google:', err.code);
+      }
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser || !fbUser.email) {
         setCurrentUser(null);
@@ -172,29 +178,41 @@ export default function App() {
         return;
       }
 
-      const email = fbUser.email.toLowerCase();
+      const email = fbUser.email.trim().toLowerCase();
       const isAdmin = email === ADMIN_EMAIL && fbUser.emailVerified;
+
+      // Immediately unlock session & admin UI from verified Google identity (never stall on Firestore latency)
+      const baseProfile: UserProfile = {
+        uid: fbUser.uid,
+        email,
+        name: fbUser.displayName || email.split('@')[0] || 'Leitor',
+        isAdmin,
+        isSubscribed: isAdmin,
+        subscriptionPlan: isAdmin ? 'annual' : undefined,
+        favorites: [],
+        readingHistory: [],
+        downloads: [],
+      };
+      setCurrentUser((prev) => (prev?.uid === fbUser.uid ? { ...prev, isAdmin, email } : baseProfile));
+      if (isAdmin) {
+        setAdminMode((prev) => prev || activeTab === 'admin');
+      }
+      setIsAuthReady(true);
 
       try {
         if (isAdmin) {
-          await ensureAdminDocInFirestore(fbUser.uid, email);
+          try {
+            await ensureAdminDocInFirestore(fbUser.uid, email);
+          } catch (adminDocErr) {
+            console.warn('Aviso ao garantir documento de administrador:', adminDocErr);
+          }
         }
 
         let profile = await fetchUserProfileFromFirestore(fbUser.uid);
         if (!profile) {
-          profile = {
-            uid: fbUser.uid,
-            email,
-            name: fbUser.displayName || email.split('@')[0] || 'Leitor',
-            isAdmin,
-            isSubscribed: isAdmin,
-            subscriptionPlan: isAdmin ? 'annual' : undefined,
-            favorites: [],
-            readingHistory: [],
-            downloads: [],
-          };
+          profile = baseProfile;
           await createOrUpdateUserProfileInFirestore(fbUser.uid, profile, true);
-        } else if (isAdmin && !profile.isAdmin) {
+        } else if (isAdmin && (!profile.isAdmin || !profile.isSubscribed)) {
           profile = { ...profile, isAdmin: true, isSubscribed: true };
           await createOrUpdateUserProfileInFirestore(fbUser.uid, profile, false);
         }
@@ -229,9 +247,10 @@ export default function App() {
           );
         }
 
-        setCurrentUser(profile);
+        setCurrentUser({ ...profile, isAdmin: isAdmin || profile.isAdmin });
 
-        if (profile.isAdmin) {
+        if (isAdmin || profile.isAdmin) {
+          setAdminMode((prev) => prev || activeTab === 'admin');
           try {
             const allUsers = await fetchAllUsersForAdmin();
             setUsers(allUsers);
@@ -243,16 +262,7 @@ export default function App() {
         }
       } catch (err) {
         console.error('Erro ao carregar perfil Firebase:', err);
-        setCurrentUser({
-          uid: fbUser.uid,
-          email,
-          name: fbUser.displayName || email.split('@')[0],
-          isAdmin,
-          isSubscribed: isAdmin,
-          favorites: [],
-          readingHistory: [],
-          downloads: [],
-        });
+        setCurrentUser(baseProfile);
       } finally {
         setIsAuthReady(true);
       }
@@ -814,7 +824,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       )}
 
       <main className="flex-grow">
-        {activeTab === 'home' && !isAdminMode && (
+        {activeTab === 'home' && (
           <div className="space-y-16">
             <Hero
               featuredBook={featuredBook}
@@ -1188,21 +1198,77 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           />
         )}
 
-        {activeTab === 'admin' && currentUser?.isAdmin && isAdminMode && (
-          <AdminPanel
-            t={t}
-            books={books}
-            users={users}
-            categories={categories}
-            languages={['pt', 'en', 'de', 'es', 'fr', 'it']}
-            onAddBook={handleAddBook}
-            onEditBook={handleEditBook}
-            onRemoveBook={handleRemoveBook}
-            onClearAllBooks={handleClearAllBooks}
-            onSetFeatured={handleSetFeatured}
-            onAddCategory={handleAddCategory}
-            onRemoveCategory={handleRemoveCategory}
-          />
+        {activeTab === 'admin' && (
+          currentUser?.isAdmin ? (
+            <AdminPanel
+              t={t}
+              books={books}
+              users={users}
+              categories={categories}
+              languages={['pt', 'en', 'de', 'es', 'fr', 'it']}
+              onAddBook={handleAddBook}
+              onEditBook={handleEditBook}
+              onRemoveBook={handleRemoveBook}
+              onClearAllBooks={handleClearAllBooks}
+              onSetFeatured={handleSetFeatured}
+              onAddCategory={handleAddCategory}
+              onRemoveCategory={handleRemoveCategory}
+            />
+          ) : (
+            <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-5">
+              <h2 className="font-serif text-2xl sm:text-3xl font-bold text-brand-dark dark:text-white">
+                Painel de Administração
+              </h2>
+              {currentUser ? (
+                <>
+                  <p className="text-sm text-gray-500 dark:text-gray-300 leading-relaxed">
+                    Está autenticado como <strong>{currentUser.email}</strong>. O acesso ao painel de administração é exclusivo da conta Google do editor (<strong>{ADMIN_EMAIL}</strong>).
+                  </p>
+                  <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleLogout();
+                        setAuthOpen(true);
+                      }}
+                      className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-sm cursor-pointer"
+                    >
+                      Trocar de Conta Google
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('home')}
+                      className="px-6 py-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/30 text-sm font-semibold cursor-pointer"
+                    >
+                      Voltar ao Início
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-gray-500 dark:text-gray-300 leading-relaxed">
+                    Inicie sessão com a sua conta Google de administrador (<strong>{ADMIN_EMAIL}</strong>) para gerir livros, categorias e mensagens.
+                  </p>
+                  <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setAuthOpen(true)}
+                      className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-sm cursor-pointer"
+                    >
+                      Entrar com Google (Admin)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('home')}
+                      className="px-6 py-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/30 text-sm font-semibold cursor-pointer"
+                    >
+                      Voltar ao Início
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )
         )}
       </main>
 
@@ -1268,6 +1334,15 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
         <AuthModal
           t={t}
           onClose={() => setAuthOpen(false)}
+          onLoginSuccess={(email) => {
+            if (email === ADMIN_EMAIL) {
+              setAdminMode(true);
+              setActiveTab('admin');
+              showToast('Sessão iniciada como Administrador!', 'success');
+            } else {
+              showToast('Sessão iniciada com sucesso!', 'success');
+            }
+          }}
         />
       )}
 

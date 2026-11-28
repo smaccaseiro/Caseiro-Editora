@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { ReaderTheme } from '../types';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 interface PdfCanvasViewerProps {
   source: string | ArrayBuffer;
@@ -27,9 +25,9 @@ export default function PdfCanvasViewer({
 }: PdfCanvasViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
-  const loadingTaskRef = useRef<pdfjsLib.PDFDocumentLoadingTask | null>(null);
-  const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
+  const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
+  const renderTaskRef = useRef<RenderTask | null>(null);
 
   const [containerWidth, setContainerWidth] = useState<number>(760);
   const [numPages, setNumPages] = useState<number>(0);
@@ -61,6 +59,9 @@ export default function PdfCanvasViewer({
 
     const loadDoc = async () => {
       try {
+        const pdfjsLib = await import('pdfjs-dist');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+
         if (loadingTaskRef.current) {
           try {
             await loadingTaskRef.current.destroy();
