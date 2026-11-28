@@ -267,6 +267,27 @@ export async function fetchUserProfileFromFirestore(uid: string): Promise<UserPr
   }
 }
 
+function sanitizeReadingHistory(history: UserProfile['readingHistory']) {
+  return (Array.isArray(history) ? history : []).slice(0, 500).map((item) => {
+    const clean: Record<string, unknown> = {
+      bookId: String(item.bookId || '').slice(0, 128),
+      lastRead: String(item.lastRead || new Date().toISOString().split('T')[0]).slice(0, 32),
+      progress: Math.min(100, Math.max(0, Math.round(Number(item.progress) || 0))),
+      currentPage: Math.max(0, Math.floor(Number(item.currentPage) || 0)),
+    };
+    if (typeof item.epubCfi === 'string' && item.epubCfi.trim().length > 0) {
+      clean.epubCfi = item.epubCfi.slice(0, 500);
+    }
+    if (typeof item.pdfPage === 'number' && Number.isFinite(item.pdfPage) && item.pdfPage >= 1) {
+      clean.pdfPage = Math.floor(item.pdfPage);
+    }
+    if (item.format === 'epub' || item.format === 'pdf' || item.format === 'text') {
+      clean.format = item.format;
+    }
+    return clean;
+  });
+}
+
 export async function createOrUpdateUserProfileInFirestore(
   uid: string,
   profile: UserProfile,
@@ -283,7 +304,7 @@ export async function createOrUpdateUserProfileInFirestore(
     isAdmin: isBootstrappedAdmin ? true : false,
     isSubscribed: Boolean(profile.isSubscribed),
     favorites: (profile.favorites || []).slice(0, 500),
-    readingHistory: (profile.readingHistory || []).slice(0, 500),
+    readingHistory: sanitizeReadingHistory(profile.readingHistory),
     downloads: (profile.downloads || []).slice(0, 500),
     updatedAt: serverTimestamp(),
   };
@@ -320,7 +341,7 @@ export async function updateUserReadingStateInFirestore(
   try {
     await updateDoc(doc(db, 'users', safeUid), {
       favorites: updates.favorites.slice(0, 500),
-      readingHistory: updates.readingHistory.slice(0, 500),
+      readingHistory: sanitizeReadingHistory(updates.readingHistory),
       downloads: updates.downloads.slice(0, 500),
       updatedAt: serverTimestamp(),
     });

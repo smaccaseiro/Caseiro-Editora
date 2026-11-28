@@ -24,7 +24,7 @@ import Header from './components/Header';
 import Hero from './components/Hero';
 import BookCard from './components/BookCard';
 import BookDetailModal from './components/BookDetailModal';
-import ReaderModal from './components/ReaderModal';
+import ReaderModal, { ReaderProgressUpdate } from './components/ReaderModal';
 import SubscriptionModal from './components/SubscriptionModal';
 import UserArea from './components/UserArea';
 import AdminPanel from './components/AdminPanel';
@@ -563,26 +563,44 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
     }
   };
 
-  const handleCloseReader = (currentPage: number, progress: number) => {
+  const upsertReadingProgress = (bookId: string, currentPage: number, progress: number, details?: ReaderProgressUpdate) => {
+    if (!currentUser || readerSampleMode) return;
+
+    const historyIndex = currentUser.readingHistory.findIndex((h) => h.bookId === bookId);
+    const updatedHistory = [...currentUser.readingHistory];
+    const entry = {
+      bookId,
+      lastRead: new Date().toISOString().split('T')[0],
+      progress,
+      currentPage,
+      ...(details?.epubCfi ? { epubCfi: details.epubCfi } : {}),
+      ...(details?.pdfPage ? { pdfPage: details.pdfPage } : {}),
+      ...(details?.format ? { format: details.format } : {}),
+    };
+
+    if (historyIndex >= 0) updatedHistory[historyIndex] = entry;
+    else updatedHistory.unshift(entry);
+
+    persistReadingState({ ...currentUser, readingHistory: updatedHistory });
+  };
+
+  const handleReaderProgressChange = (details: ReaderProgressUpdate) => {
+    if (!activeBookReader) return;
+    upsertReadingProgress(activeBookReader.id, details.currentPage, details.progress, details);
+  };
+
+  const handleCloseReader = (currentPage: number, progress: number, details?: ReaderProgressUpdate) => {
     if (!currentUser || !activeBookReader || readerSampleMode) {
       setActiveBookReaderId(null);
       return;
     }
 
-    const historyIndex = currentUser.readingHistory.findIndex((h) => h.bookId === activeBookReader.id);
-    const updatedHistory = [...currentUser.readingHistory];
-    const entry = {
-      bookId: activeBookReader.id,
-      lastRead: new Date().toISOString().split('T')[0],
-      progress,
-      currentPage,
-    };
-
-    if (historyIndex >= 0) updatedHistory[historyIndex] = entry;
-    else updatedHistory.push(entry);
-
-    persistReadingState({ ...currentUser, readingHistory: updatedHistory });
-    showToast(`Progresso guardado: página ${currentPage + 1} (${progress}%)`, 'success');
+    upsertReadingProgress(activeBookReader.id, currentPage, progress, details);
+    const label =
+      details?.format === 'pdf' && details.pdfPage
+        ? `página ${details.pdfPage}`
+        : `página ${currentPage + 1}`;
+    showToast(`Progresso guardado: ${label} (${progress}%)`, 'success');
     setActiveBookReaderId(null);
   };
 
@@ -1222,12 +1240,18 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
               ? 0
               : currentUser?.readingHistory.find((h) => h.bookId === activeBookReader.id)?.currentPage || 0
           }
+          initialHistory={
+            readerSampleMode
+              ? null
+              : currentUser?.readingHistory.find((h) => h.bookId === activeBookReader.id) || null
+          }
           isSampleMode={readerSampleMode}
           maxSamplePages={2}
           onSubscribe={() => {
             if (!currentUser) setAuthOpen(true);
             else setSubscriptionOpen(true);
           }}
+          onProgressChange={handleReaderProgressChange}
           onClose={handleCloseReader}
         />
       )}

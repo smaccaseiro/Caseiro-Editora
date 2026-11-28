@@ -18,11 +18,17 @@ export interface Book {
   publishedYear: number;
 }
 
+export type ReaderTheme = 'light' | 'sepia' | 'dark';
+export type ReaderFormat = 'epub' | 'pdf' | 'text';
+
 export interface ReadingHistoryItem {
   bookId: string;
   lastRead: string;
   progress: number; // percentage
   currentPage: number;
+  epubCfi?: string;
+  pdfPage?: number;
+  format?: ReaderFormat;
 }
 
 export interface UserProfile {

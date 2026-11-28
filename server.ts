@@ -87,26 +87,27 @@ function saveBase64File(dataUrl: string, prefix: string, originalName?: string):
     if (!dataUrl || !dataUrl.startsWith('data:')) {
       return dataUrl;
     }
-    const matches = dataUrl.match(/^data:([A-Za-z-+\/0-9]+);base64,(.+)$/);
+    const matches = dataUrl.match(/^data:([A-Za-z0-9.+\/\-]+);base64,(.+)$/);
     if (!matches || matches.length !== 3) {
       return dataUrl;
     }
-    const mimeType = matches[1];
+    const mimeType = matches[1].toLowerCase();
     const base64Data = matches[2];
     const buffer = Buffer.from(base64Data, 'base64');
 
+    const lowerOriginal = (originalName || '').toLowerCase();
     let ext = 'bin';
-    if (mimeType.includes('pdf')) ext = 'pdf';
-    else if (mimeType.includes('epub')) ext = 'epub';
-    else if (mimeType.includes('jpeg') || mimeType.includes('jpg')) ext = 'jpg';
-    else if (mimeType.includes('png')) ext = 'png';
-    else if (mimeType.includes('webp')) ext = 'webp';
+    if (mimeType.includes('pdf') || lowerOriginal.endsWith('.pdf')) ext = 'pdf';
+    else if (mimeType.includes('epub') || lowerOriginal.endsWith('.epub')) ext = 'epub';
+    else if (mimeType.includes('jpeg') || mimeType.includes('jpg') || lowerOriginal.endsWith('.jpg') || lowerOriginal.endsWith('.jpeg')) ext = 'jpg';
+    else if (mimeType.includes('png') || lowerOriginal.endsWith('.png')) ext = 'png';
+    else if (mimeType.includes('webp') || lowerOriginal.endsWith('.webp')) ext = 'webp';
 
     const safeName = originalName
       ? originalName.replace(/[^a-zA-Z0-9_\-\.]/g, '_')
       : `file_${Date.now()}.${ext}`;
 
-    const fileName = `${prefix}_${Date.now()}_${safeName.endsWith('.' + ext) ? safeName : safeName + '.' + ext}`;
+    const fileName = `${prefix}_${Date.now()}_${safeName.toLowerCase().endsWith('.' + ext) ? safeName : safeName + '.' + ext}`;
     const filePath = path.join(uploadsDir, fileName);
     fs.writeFileSync(filePath, buffer);
     return `/uploads/${fileName}`;
@@ -124,8 +125,20 @@ async function startServer() {
   app.use(express.json({ limit: '100mb' }));
   app.use(express.urlencoded({ limit: '100mb', extended: true }));
 
-  // Serve persistent uploads folder statically
-  app.use('/uploads', express.static(uploadsDir));
+  // Serve persistent uploads folder statically with explicit EPUB/PDF MIME headers
+  app.use(
+    '/uploads',
+    express.static(uploadsDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.toLowerCase().endsWith('.epub')) {
+          res.setHeader('Content-Type', 'application/epub+zip');
+        } else if (filePath.toLowerCase().endsWith('.pdf')) {
+          res.setHeader('Content-Type', 'application/pdf');
+        }
+        res.setHeader('Accept-Ranges', 'bytes');
+      },
+    })
+  );
 
   // Safe lazy-initialization helper for Stripe
   let stripeClient: Stripe | null = null;
