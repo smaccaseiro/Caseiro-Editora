@@ -41,7 +41,30 @@ const DEFAULT_CATEGORIES = [
   'Romance',
   'História',
   'Negócios',
+  'Gastronomia',
+  'Saúde',
 ];
+
+function getDeletedCategories(): Set<string> {
+  try {
+    const raw = localStorage.getItem('caseiro_deleted_categories');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function mergeWithDefaultCategories(existing: string[]): string[] {
+  const deleted = getDeletedCategories();
+  const merged = new Set<string>(existing.filter((c) => typeof c === 'string' && c.trim().length > 0));
+  DEFAULT_CATEGORIES.forEach((cat) => {
+    if (!deleted.has(cat)) {
+      merged.add(cat);
+    }
+  });
+  return Array.from(merged);
+}
 
 export default function App() {
   const [currentLang, setCurrentLang] = useState<AppLanguage>('pt');
@@ -73,7 +96,10 @@ export default function App() {
   const [categories, setCategories] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('caseiro_categories');
-      return saved ? JSON.parse(saved) : DEFAULT_CATEGORIES;
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) && parsed.length > 0
+        ? mergeWithDefaultCategories(parsed)
+        : mergeWithDefaultCategories([]);
     } catch {
       return DEFAULT_CATEGORIES;
     }
@@ -337,7 +363,7 @@ export default function App() {
       }
 
       if (fsCats.status === 'fulfilled' && Array.isArray(fsCats.value) && fsCats.value.length > 0) {
-        setCategories(fsCats.value);
+        setCategories(mergeWithDefaultCategories(fsCats.value));
       }
 
       isInitialLoadDoneRef.current = true;
@@ -740,7 +766,14 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
   };
 
   const handleAddCategory = async (cat: string) => {
-    setCategories((prev) => [...prev, cat]);
+    try {
+      const deleted = getDeletedCategories();
+      deleted.delete(cat);
+      localStorage.setItem('caseiro_deleted_categories', JSON.stringify(Array.from(deleted)));
+    } catch {
+      // ignore
+    }
+    setCategories((prev) => (prev.includes(cat) ? prev : [...prev, cat]));
     showToast(`Categoria "${cat}" criada com sucesso.`);
     try {
       await syncCategoryToFirestore(cat);
@@ -750,6 +783,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
   };
 
   const handleRemoveCategory = async (cat: string) => {
+    try {
+      const deleted = getDeletedCategories();
+      deleted.add(cat);
+      localStorage.setItem('caseiro_deleted_categories', JSON.stringify(Array.from(deleted)));
+    } catch {
+      // ignore
+    }
     setCategories((prev) => prev.filter((c) => c !== cat));
     showToast(`Categoria "${cat}" removida.`, 'alert');
     try {
@@ -963,7 +1003,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-4">
                 {categories.map((cat, index) => {
                   const count = books.filter((b) => b.category === cat).length;
                   return (
