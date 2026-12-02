@@ -4,7 +4,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   pt: {
     brand: 'Caseiro Editora',
     tagline: 'A sua biblioteca digital premium por subscrição.',
-    heroSub: 'Acesso ilimitado a centenas de e-books selecionados, a qualquer hora e em qualquer lugar. Inspirado para leitores exigentes.',
+    heroSub: 'Acesso ilimitado a e-books originais selecionados, a qualquer hora e em qualquer lugar. Inspirado para leitores exigentes.',
     getStarted: 'Começar Agora',
     subscribeNow: 'Assinar Agora',
     readSample: 'Ler Amostra',
@@ -61,7 +61,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   en: {
     brand: 'Caseiro Editora',
     tagline: 'Your premium subscription digital library.',
-    heroSub: 'Unlimited access to hundreds of handpicked e-books, anytime, anywhere. Inspired for demanding readers.',
+    heroSub: 'Unlimited access to original handpicked e-books, anytime, anywhere. Inspired for demanding readers.',
     getStarted: 'Get Started Now',
     subscribeNow: 'Subscribe Now',
     readSample: 'Read Sample',
@@ -118,7 +118,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   de: {
     brand: 'Caseiro Editora',
     tagline: 'Ihre erstklassige digitale Abonnement-Bibliothek.',
-    heroSub: 'Unbegrenzter Zugriff auf Hunderte ausgewählte E-Books, jederzeit und überall. Inspiriert für anspruchsvolle Leser.',
+    heroSub: 'Unbegrenzter Zugriff auf ausgewählte Original-E-Books, jederzeit und überall. Inspiriert für anspruchsvolle Leser.',
     getStarted: 'Jetzt Loslegen',
     subscribeNow: 'Jetzt Abonnieren',
     readSample: 'Leseprobe',
@@ -175,7 +175,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   es: {
     brand: 'Caseiro Editora',
     tagline: 'Tu biblioteca digital premium por suscripción.',
-    heroSub: 'Acceso ilimitado a cientos de libros electrónicos seleccionados, en cualquier momento y lugar. Diseñado para lectores exigentes.',
+    heroSub: 'Acceso ilimitado a libros electrónicos originales seleccionados, en cualquier momento y lugar. Diseñado para lectores exigentes.',
     getStarted: 'Comenzar Ahora',
     subscribeNow: 'Suscribirse Ahora',
     readSample: 'Leer Muestra',
@@ -232,7 +232,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   fr: {
     brand: 'Caseiro Editora',
     tagline: 'Votre bibliothèque numérique premium sur abonnement.',
-    heroSub: 'Accès illimité à des centaines de livres électroniques sélectionnés, n\'importe quand et n\'importe où. Conçu pour les lecteurs exigeants.',
+    heroSub: 'Accès illimité à des livres électroniques originaux sélectionnés, n\'importe quand et n\'importe où. Conçu pour les lecteurs exigeants.',
     getStarted: 'Commencer Maintenant',
     subscribeNow: 'S\'abonner Maintenant',
     readSample: 'Lire un Extrait',
@@ -289,7 +289,7 @@ export const translations: Record<AppLanguage, TranslationSet> = {
   it: {
     brand: 'Caseiro Editora',
     tagline: 'La tua biblioteca digitale premium in abbonamento.',
-    heroSub: 'Accesso illimitato a centinaia di e-book selezionati, sempre e ovunque. Pensato per i lettori più esigenti.',
+    heroSub: 'Accesso illimitato a e-book originali selezionati, sempre e ovunque. Pensato per i lettori più esigenti.',
     getStarted: 'Inizia Ora',
     subscribeNow: 'Abbonati Ora',
     readSample: 'Leggi Anteprima',
