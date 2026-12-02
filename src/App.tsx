@@ -330,7 +330,11 @@ export default function App() {
           ? firestoreResult.value
           : [];
 
-      // Merge cloud Firestore + server API (prefer Firestore cloud metadata if available, enriched with server file URLs)
+      if (firestoreResult.status === 'rejected') {
+        console.warn('Falha ao carregar catálogo da nuvem (Firestore):', firestoreResult.reason);
+      }
+
+      // Merge cloud Firestore + server API (prefer Firestore cloud metadata & durable covers)
       const mergedMap = new Map<string, Book>();
       serverBooks.forEach((b) => {
         if (!deletedIds.has(b.id) && !DUMMY_IDS.has(b.id)) {
@@ -340,9 +344,27 @@ export default function App() {
       fsBooks.forEach((b) => {
         if (!deletedIds.has(b.id) && !DUMMY_IDS.has(b.id)) {
           const existing = mergedMap.get(b.id);
-          mergedMap.set(b.id, existing ? { ...existing, ...b } : b);
+          if (existing) {
+            const durableCover = b.coverUrl?.startsWith('data:image/')
+              ? b.coverUrl
+              : existing.coverUrl || b.coverUrl;
+            mergedMap.set(b.id, { ...existing, ...b, coverUrl: durableCover });
+          } else {
+            mergedMap.set(b.id, b);
+          }
         }
       });
+
+      if (firestoreResult.status === 'rejected') {
+        const idbBooks = await loadBooksFromIndexedDB();
+        if (isMounted && Array.isArray(idbBooks)) {
+          idbBooks.forEach((b: Book) => {
+            if (!deletedIds.has(b.id) && !DUMMY_IDS.has(b.id) && !mergedMap.has(b.id)) {
+              mergedMap.set(b.id, b);
+            }
+          });
+        }
+      }
 
       const merged = Array.from(mergedMap.values());
 
@@ -663,17 +685,29 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       });
       if (res.ok) {
         finalBook = await res.json();
-        setBooks((prev) => prev.map((b) => (b.id === newBook.id ? finalBook : b)));
       }
     } catch {
       // continue to cloud sync
     }
 
+    // Preserve compressed base64 cover in Firestore so covers survive Render redeploys
+    const durableCoverUrl =
+      newBook.coverUrl && newBook.coverUrl.startsWith('data:image/') && newBook.coverUrl.length <= 180000
+        ? newBook.coverUrl
+        : finalBook.coverUrl;
+    const bookForCloud: Book = {
+      ...finalBook,
+      coverUrl: durableCoverUrl,
+    };
+
+    setBooks((prev) => prev.map((b) => (b.id === newBook.id ? bookForCloud : b)));
+
     try {
-      await syncBookToFirestore(finalBook);
+      await syncBookToFirestore(bookForCloud);
       showToast('Novo e-book guardado permanentemente na nuvem!', 'success');
-    } catch {
-      showToast('E-book guardado localmente.', 'info');
+    } catch (err) {
+      console.error('Erro ao guardar e-book no Firestore:', err);
+      showToast('Aviso: e-book guardado localmente, mas falhou a gravação na nuvem. Confirme a sessão de admin.', 'alert');
     }
   };
 
@@ -690,17 +724,29 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       });
       if (res.ok) {
         finalBook = await res.json();
-        setBooks((prev) => prev.map((b) => (b.id === editedBook.id ? finalBook : b)));
       }
     } catch {
       // continue
     }
 
+    // Preserve compressed base64 cover in Firestore so covers survive Render redeploys
+    const durableCoverUrl =
+      editedBook.coverUrl && editedBook.coverUrl.startsWith('data:image/') && editedBook.coverUrl.length <= 180000
+        ? editedBook.coverUrl
+        : finalBook.coverUrl;
+    const bookForCloud: Book = {
+      ...finalBook,
+      coverUrl: durableCoverUrl,
+    };
+
+    setBooks((prev) => prev.map((b) => (b.id === editedBook.id ? bookForCloud : b)));
+
     try {
-      await syncBookToFirestore(finalBook);
+      await syncBookToFirestore(bookForCloud);
       showToast('E-book atualizado na nuvem com sucesso!', 'success');
-    } catch {
-      showToast('Alterações guardadas.', 'info');
+    } catch (err) {
+      console.error('Erro ao atualizar e-book no Firestore:', err);
+      showToast('Aviso: alterações guardadas localmente, mas falhou a sincronização na nuvem.', 'alert');
     }
   };
 

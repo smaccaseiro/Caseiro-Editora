@@ -1451,6 +1451,11 @@ export default function EbookReader({
               setPdfTotalPages(total);
               setPdfPage((prev) => Math.min(Math.max(1, prev), isSampleMode ? Math.min(total, maxSamplePages) : total));
             }}
+            onError={() => {
+              if (book.content && book.content.length > 0) {
+                setActiveFormat('text');
+              }
+            }}
           />
         ) : (
           /* REFLOWABLE EDITORIAL TEXT MODE */

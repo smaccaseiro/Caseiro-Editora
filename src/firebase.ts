@@ -13,6 +13,7 @@ import {
   serverTimestamp,
   query,
   orderBy,
+  limit,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import { Book, ContactMessage, NewsletterSubscriber, UserProfile } from './types';
@@ -100,13 +101,25 @@ function sanitizeBookPayload(book: Book) {
   const validLangs = ['pt', 'en', 'de', 'es', 'fr', 'it'];
   const lang = validLangs.includes(book.language) ? book.language : 'pt';
   const coverUrl =
-    book.coverUrl && book.coverUrl.length <= 200000
+    book.coverUrl && book.coverUrl.length <= 180000
       ? book.coverUrl
       : '/default-cover.jpg';
-  const chapters = (Array.isArray(book.content) ? book.content : [])
+  const rawChapters = (Array.isArray(book.content) ? book.content : [])
     .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
-    .slice(0, 200)
-    .map((c) => c.slice(0, 4000));
+    .slice(0, 200);
+  const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const MAX_CONTENT_BYTES = 650000;
+  let usedBytes = 0;
+  const chapters: string[] = [];
+  for (const rawPage of rawChapters) {
+    const trimmed = rawPage.slice(0, 4000);
+    const pageBytes = encoder ? encoder.encode(trimmed).length : trimmed.length * 2;
+    if (usedBytes + pageBytes > MAX_CONTENT_BYTES) {
+      break;
+    }
+    chapters.push(trimmed);
+    usedBytes += pageBytes;
+  }
 
   const payload: Record<string, unknown> = {
     id: safeId,
@@ -142,7 +155,7 @@ function sanitizeBookPayload(book: Book) {
 export async function fetchBooksFromFirestore(): Promise<Book[]> {
   const path = 'books';
   try {
-    const snap = await getDocs(collection(db, path));
+    const snap = await getDocs(query(collection(db, path), limit(200)));
     return snap.docs.map((d) => {
       const data = d.data();
       return {
@@ -191,7 +204,7 @@ export async function deleteBookFromFirestore(bookId: string): Promise<void> {
 export async function fetchCategoriesFromFirestore(): Promise<string[]> {
   const path = 'categories';
   try {
-    const snap = await getDocs(collection(db, path));
+    const snap = await getDocs(query(collection(db, path), limit(100)));
     return snap.docs.map((d) => String(d.data().name || '')).filter(Boolean);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);

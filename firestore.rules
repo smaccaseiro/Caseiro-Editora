@@ -147,10 +147,10 @@ service cloud.firestore {
       allow get: if docId == 'connection';
     }
 
-    // Books Catalog (public read for browsing & sample preview, admin-only writes)
+    // Books Catalog (public bounded read for browsing & sample preview, admin-only writes)
     match /books/{bookId} {
       allow get: if isValidId(bookId);
-      allow list: if resource.data.title is string;
+      allow list: if request.query.limit is int && request.query.limit <= 200;
       allow create: if isAdmin()
         && isValidId(bookId)
         && isValidBook(incoming())
@@ -164,10 +164,10 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(bookId);
     }
 
-    // Categories Taxonomy
+    // Categories Taxonomy (public bounded read, admin-only writes)
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId);
-      allow list: if resource.data.name is string;
+      allow list: if request.query.limit is int && request.query.limit <= 100;
       allow create: if isAdmin()
         && isValidId(categoryId)
         && isValidCategory(incoming())
