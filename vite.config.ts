@@ -48,6 +48,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globIgnores: ['assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/__\//],
           runtimeCaching: [
             {
