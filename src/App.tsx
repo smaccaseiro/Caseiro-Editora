@@ -147,9 +147,55 @@ export default function App() {
   };
 
   const [isSubscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [subscriptionInitialPlan, setSubscriptionInitialPlan] = useState<'monthly' | 'annual' | undefined>(undefined);
   const [isAuthOpen, setAuthOpen] = useState(false);
+  const [authSubscribeIntent, setAuthSubscribeIntent] = useState(false);
   const [activeInfoModal, setActiveInfoModal] = useState<'privacy' | 'terms' | null>(null);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'alert' } | null>(null);
+
+  const pendingSubscribeIntentRef = useRef<'plans' | 'monthly' | 'annual' | null>(null);
+
+  const handleRequestSubscribe = (preferredPlan?: 'monthly' | 'annual') => {
+    if (!currentUser) {
+      const intent: 'plans' | 'monthly' | 'annual' = preferredPlan || 'plans';
+      pendingSubscribeIntentRef.current = intent;
+      try {
+        sessionStorage.setItem('caseiro_pending_subscribe', intent);
+      } catch {
+        // ignore
+      }
+      setAuthSubscribeIntent(true);
+      setAuthOpen(true);
+      return;
+    }
+    setSubscriptionInitialPlan(preferredPlan);
+    setSubscriptionOpen(true);
+  };
+
+  const consumePendingSubscribeIntent = (): boolean => {
+    let intent = pendingSubscribeIntentRef.current;
+    if (!intent) {
+      try {
+        const stored = sessionStorage.getItem('caseiro_pending_subscribe');
+        if (stored === 'plans' || stored === 'monthly' || stored === 'annual') {
+          intent = stored;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!intent) return false;
+    pendingSubscribeIntentRef.current = null;
+    try {
+      sessionStorage.removeItem('caseiro_pending_subscribe');
+    } catch {
+      // ignore
+    }
+    setAuthSubscribeIntent(false);
+    setSubscriptionInitialPlan(intent === 'plans' ? undefined : intent);
+    setSubscriptionOpen(true);
+    return true;
+  };
 
   const pendingVerifiedStripeRef = useRef<{
     plan: 'monthly' | 'annual';
@@ -224,6 +270,7 @@ export default function App() {
         setAdminMode((prev) => prev || activeTab === 'admin');
       }
       setIsAuthReady(true);
+      consumePendingSubscribeIntent();
 
       try {
         if (isAdmin) {
@@ -917,10 +964,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
               t={t}
               isSubscribed={currentUser?.isSubscribed || false}
               onReadBook={(b, sampleMode) => openBookReader(b, sampleMode)}
-              onSubscribe={() => {
-                if (!currentUser) setAuthOpen(true);
-                else setSubscriptionOpen(true);
-              }}
+              onSubscribe={() => handleRequestSubscribe()}
               onExplore={() => {
                 setActiveTab('library');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -985,7 +1029,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                       onToggleFavorite={(e) => handleToggleFavorite(e, book.id)}
                       onSelect={setActiveBookDetail}
                       onReadSample={(b) => openBookReader(b, true)}
-                      onSubscribe={() => setSubscriptionOpen(true)}
+                      onSubscribe={() => handleRequestSubscribe()}
                     />
                   ))}
                 </div>
@@ -1023,10 +1067,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                       onToggleFavorite={(e) => handleToggleFavorite(e, book.id)}
                       onSelect={setActiveBookDetail}
                       onReadSample={(b) => openBookReader(b, true)}
-                      onSubscribe={() => {
-                        if (!currentUser) setAuthOpen(true);
-                        else setSubscriptionOpen(true);
-                      }}
+                      onSubscribe={() => handleRequestSubscribe()}
                     />
                   ))}
                 </div>
@@ -1087,10 +1128,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                     </p>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!currentUser) setAuthOpen(true);
-                        else setSubscriptionOpen(true);
-                      }}
+                      onClick={() => handleRequestSubscribe('monthly')}
                       className="px-8 py-3.5 bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-extrabold rounded-xl shadow-lg transition-all text-sm cursor-pointer"
                     >
                       Desbloquear Biblioteca por €3,99/mês
@@ -1163,10 +1201,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                     onToggleFavorite={(e) => handleToggleFavorite(e, book.id)}
                     onSelect={setActiveBookDetail}
                     onReadSample={(b) => openBookReader(b, true)}
-                    onSubscribe={() => {
-                      if (!currentUser) setAuthOpen(true);
-                      else setSubscriptionOpen(true);
-                    }}
+                    onSubscribe={() => handleRequestSubscribe()}
                   />
                 ))}
               </div>
@@ -1216,10 +1251,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!currentUser) setAuthOpen(true);
-                    else setSubscriptionOpen(true);
-                  }}
+                  onClick={() => handleRequestSubscribe('monthly')}
                   className="mt-10 w-full py-3 rounded-xl bg-brand-medium hover:bg-brand-dark text-white font-bold text-sm text-center shadow-xs cursor-pointer"
                 >
                   {t.subscribeNow}
@@ -1260,10 +1292,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
 
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!currentUser) setAuthOpen(true);
-                    else setSubscriptionOpen(true);
-                  }}
+                  onClick={() => handleRequestSubscribe('annual')}
                   className="mt-10 w-full py-3 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-extrabold text-sm text-center shadow-md transition-all cursor-pointer"
                 >
                   {t.subscribeNow}
@@ -1376,10 +1405,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           onSelectBook={(rec) => setActiveBookDetail(rec)}
           onToggleFavorite={(id) => handleToggleFavorite(null, id)}
           onRead={(b, sampleMode) => openBookReader(b, sampleMode)}
-          onSubscribe={() => {
-            if (!currentUser) setAuthOpen(true);
-            else setSubscriptionOpen(true);
-          }}
+          onSubscribe={() => handleRequestSubscribe()}
           onDownload={handleDownloadBook}
         />
       )}
@@ -1399,10 +1425,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           }
           isSampleMode={readerSampleMode}
           maxSamplePages={2}
-          onSubscribe={() => {
-            if (!currentUser) setAuthOpen(true);
-            else setSubscriptionOpen(true);
-          }}
+          onSubscribe={() => handleRequestSubscribe()}
           onProgressChange={handleReaderProgressChange}
           onClose={handleCloseReader}
         />
@@ -1411,7 +1434,11 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       {isSubscriptionOpen && (
         <SubscriptionModal
           t={t}
-          onClose={() => setSubscriptionOpen(false)}
+          initialPlan={subscriptionInitialPlan}
+          onClose={() => {
+            setSubscriptionOpen(false);
+            setSubscriptionInitialPlan(undefined);
+          }}
           customerEmail={currentUser?.email || undefined}
         />
       )}
@@ -1419,9 +1446,24 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       {isAuthOpen && (
         <AuthModal
           t={t}
-          onClose={() => setAuthOpen(false)}
+          subscribeIntent={authSubscribeIntent}
+          onClose={() => {
+            setAuthOpen(false);
+            if (authSubscribeIntent) {
+              setAuthSubscribeIntent(false);
+              pendingSubscribeIntentRef.current = null;
+              try {
+                sessionStorage.removeItem('caseiro_pending_subscribe');
+              } catch {
+                // ignore
+              }
+            }
+          }}
           onLoginSuccess={(email) => {
-            if (email === ADMIN_EMAIL) {
+            const openedPayment = consumePendingSubscribeIntent();
+            if (openedPayment || authSubscribeIntent) {
+              showToast('Sessão iniciada! Pode concluir a sua assinatura.', 'success');
+            } else if (email === ADMIN_EMAIL) {
               setAdminMode(true);
               setActiveTab('admin');
               showToast('Sessão iniciada como Administrador!', 'success');

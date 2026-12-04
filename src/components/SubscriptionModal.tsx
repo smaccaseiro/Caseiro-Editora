@@ -7,15 +7,17 @@ interface SubscriptionModalProps {
   onClose: () => void;
   onSubscribeSuccess?: (plan: 'monthly' | 'annual') => void;
   customerEmail?: string;
+  initialPlan?: 'monthly' | 'annual';
 }
 
 export default function SubscriptionModal({
   t,
   onClose,
   customerEmail,
+  initialPlan,
 }: SubscriptionModalProps) {
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>('annual');
-  const [step, setStep] = useState<'plans' | 'payment'>('plans');
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'annual'>(initialPlan || 'annual');
+  const [step, setStep] = useState<'plans' | 'payment'>(initialPlan ? 'payment' : 'plans');
   const [stripeLoading, setStripeLoading] = useState(false);
   const [stripeError, setStripeError] = useState<{ message: string; isConfigError?: boolean } | null>(null);
   const [stripeCheckoutUrl, setStripeCheckoutUrl] = useState<string | null>(null);

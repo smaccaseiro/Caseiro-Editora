@@ -8,12 +8,14 @@ interface AuthModalProps {
   t: TranslationSet;
   onClose: () => void;
   onLoginSuccess?: (email: string, name: string, uid: string) => void;
+  subscribeIntent?: boolean;
 }
 
 export default function AuthModal({
   t,
   onClose,
   onLoginSuccess,
+  subscribeIntent = false,
 }: AuthModalProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -115,10 +117,12 @@ export default function AuthModal({
               <BookOpen className="w-6 h-6" />
             </div>
             <h3 className="font-serif text-2xl font-bold tracking-tight text-brand-dark dark:text-white">
-              {t.login}
+              {subscribeIntent ? 'Entre para continuar para o pagamento' : t.login}
             </h3>
             <p className="text-xs text-gray-500 dark:text-gray-300 leading-relaxed">
-              Aceda à sua conta Caseiro Editora com autenticação segura Google para sincronizar favoritos, progresso de leitura, subscrições e acesso de administração.
+              {subscribeIntent
+                ? 'Inicie sessão com a sua conta Google para associar a assinatura à sua conta. O ecrã de pagamento Stripe abrirá automaticamente logo a seguir.'
+                : 'Aceda à sua conta Caseiro Editora com autenticação segura Google para sincronizar favoritos, progresso de leitura, subscrições e acesso de administração.'}
             </p>
           </div>
 
