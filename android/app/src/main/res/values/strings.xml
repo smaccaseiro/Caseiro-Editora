@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Caseiro Editora</string>
+    <string name="title_activity_main">Caseiro Editora</string>
+    <string name="package_name">pt.caseiroeditora.app</string>
+    <string name="custom_url_scheme">pt.caseiroeditora.app</string>
+</resources>

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, MouseEvent } from 'react';
-import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
+import { onAuthStateChanged, getRedirectResult } from 'firebase/auth';
+import { initNativeShell, nativeSignOut } from './native';
 import { translations } from './data/translations';
 import { initialBooks } from './data/initialBooks';
 import { Book, UserProfile, AppLanguage } from './types';
@@ -532,12 +533,37 @@ export default function App() {
     }
   }, [isAuthReady, currentUser]);
 
+  // App Android/iOS: barra de estado e botão "voltar" (fecha o modal aberto primeiro).
+  useEffect(() => {
+    void initNativeShell();
+  }, []);
+
+  useEffect(() => {
+    const onNativeBack = (e: Event) => {
+      const closers: Array<[boolean, () => void]> = [
+        [!!activeBookReaderId, () => setActiveBookReaderId(null)],
+        [isAuthOpen, () => setAuthOpen(false)],
+        [isSubscriptionOpen, () => setSubscriptionOpen(false)],
+        [!!activeInfoModal, () => setActiveInfoModal(null)],
+        [!!activeBookDetailId, () => setActiveBookDetailId(null)],
+        [activeTab !== 'home', () => setActiveTab('home')],
+      ];
+      const open = closers.find(([isOpen]) => isOpen);
+      if (open) {
+        e.preventDefault();
+        open[1]();
+      }
+    };
+    window.addEventListener('native-back', onNativeBack);
+    return () => window.removeEventListener('native-back', onNativeBack);
+  }, [activeBookReaderId, isAuthOpen, isSubscriptionOpen, activeInfoModal, activeBookDetailId, activeTab]);
+
   const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   const t = translations[currentLang];
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await nativeSignOut();
     } catch {
       // ignore
     }

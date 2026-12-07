@@ -3,6 +3,7 @@ import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { X, AlertCircle, Loader2, ShieldCheck, BookOpen, ExternalLink } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { TranslationSet } from '../types';
+import { isNativeApp, nativeGoogleSignIn } from '../native';
 
 interface AuthModalProps {
   t: TranslationSet;
@@ -29,7 +30,10 @@ export default function AuthModal({
     setShowRedirectFallback(false);
 
     try {
-      const result = await signInWithPopup(auth, googleProvider);
+      // Na app Android/iOS usa-se o login Google nativo (o WebView não permite OAuth).
+      const result = isNativeApp()
+        ? await nativeGoogleSignIn()
+        : await signInWithPopup(auth, googleProvider);
       const fbUser = result.user;
       const email = (fbUser.email || '').toLowerCase();
       const name = fbUser.displayName || email.split('@')[0] || 'Leitor';
@@ -43,7 +47,9 @@ export default function AuthModal({
       const code = err?.code || '';
       const host = typeof window !== 'undefined' ? window.location.hostname : '';
 
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/user-cancelled') {
+      if (isNativeApp() && /cancel/i.test(`${code} ${err?.message || ''}`)) {
+        setErrorMsg('Login cancelado. Toque novamente em "Entrar com Google" para escolher a sua conta.');
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/user-cancelled') {
         if (isInIframe) {
           setErrorMsg(
             'No telemóvel, a pré-visualização interna do AI Studio bloqueia o regresso do login Google. Toque no botão abaixo para abrir a aplicação diretamente no Safari/navegador e entrar como Admin.'
@@ -73,7 +79,7 @@ export default function AuthModal({
         setErrorMsg(
           `Não foi possível iniciar sessão com o Google (${code || 'erro desconhecido'}). Tente novamente.`
         );
-        if (!isInIframe) {
+        if (!isInIframe && !isNativeApp()) {
           setShowRedirectFallback(true);
         }
       }
