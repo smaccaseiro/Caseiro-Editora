@@ -1,8 +1,10 @@
 import { Book, TranslationSet } from '../types';
+import { translateCategory } from '../data/translations';
 import { Play, Calendar, Clock, Lock, BookOpen, Sparkles } from 'lucide-react';
 
 interface HeroProps {
   featuredBook: Book | undefined;
+  isLoading?: boolean;
   t: TranslationSet;
   isSubscribed: boolean;
   onReadBook: (book: Book, sampleMode?: boolean) => void;
@@ -12,12 +14,42 @@ interface HeroProps {
 
 export default function Hero({
   featuredBook,
+  isLoading = false,
   t,
   isSubscribed,
   onReadBook,
   onSubscribe,
   onExplore,
 }: HeroProps) {
+  if (isLoading && !featuredBook) {
+    return (
+      <div className="relative overflow-hidden bg-brand-dark border-b border-brand-medium/40 min-h-[500px] flex items-center">
+        <div className="absolute inset-0 bg-gradient-to-r from-brand-darker via-brand-dark to-brand-medium/30" />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 z-10 w-full">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center animate-pulse">
+            <div className="lg:col-span-7 space-y-5 text-left">
+              <div className="h-3.5 w-52 rounded-full bg-brand-gold/25" />
+              <div className="h-10 sm:h-14 w-3/4 rounded-xl bg-white/10" />
+              <div className="h-5 w-48 rounded-lg bg-white/10" />
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="h-4 w-full rounded bg-white/10" />
+                <div className="h-4 w-5/6 rounded bg-white/10" />
+                <div className="h-4 w-2/3 rounded bg-white/10" />
+              </div>
+              <div className="flex gap-4 pt-4">
+                <div className="h-13 w-44 rounded-xl bg-brand-gold/30" />
+                <div className="h-13 w-52 rounded-xl bg-white/10" />
+              </div>
+            </div>
+            <div className="hidden lg:col-span-5 lg:flex justify-center items-center">
+              <div className="w-64 h-96 rounded-r-xl bg-white/10 border border-white/10 shadow-2xl" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!featuredBook) {
     return (
       <div className="relative overflow-hidden bg-brand-dark text-white py-24 sm:py-32 px-4 sm:px-6 lg:px-8 border-b border-brand-medium/50">
@@ -25,7 +57,7 @@ export default function Hero({
         <div className="relative max-w-4xl mx-auto text-center space-y-6">
           <div className="inline-flex items-center space-x-1.5 text-brand-gold text-xs font-semibold uppercase tracking-widest">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Biblioteca Digital Editorial</span>
+            <span>{t.digitalEditorialLibrary}</span>
           </div>
           <h1 className="font-serif text-4xl sm:text-6xl font-bold tracking-tight text-white">
             {t.tagline}
@@ -81,7 +113,7 @@ export default function Hero({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 text-left">
             <p className="text-xs font-bold uppercase tracking-widest text-brand-gold">
-              Destaque Editorial · {featuredBook.category} · {getFlagEmoji(featuredBook.language)} {featuredBook.language.toUpperCase()}
+              {t.editorialHighlight} · {translateCategory(featuredBook.category, t)} · {getFlagEmoji(featuredBook.language)} {featuredBook.language.toUpperCase()}
             </p>
 
             <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Check, CreditCard, Loader2, Sparkles, Shield, RefreshCw, ExternalLink, Lock } from 'lucide-react';
 import { TranslationSet } from '../types';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface SubscriptionModalProps {
   t: TranslationSet;
@@ -22,31 +23,23 @@ export default function SubscriptionModal({
   const [stripeError, setStripeError] = useState<{ message: string; isConfigError?: boolean } | null>(null);
   const [stripeCheckoutUrl, setStripeCheckoutUrl] = useState<string | null>(null);
 
+  useEscapeKey(onClose);
+
   const plans = {
     monthly: {
       id: 'monthly' as const,
       name: t.monthly,
       price: '3,99',
-      period: 'mês',
-      features: [
-        'Acesso total à biblioteca em 6 idiomas',
-        'Leitura offline (downloads em PDF e EPUB)',
-        'Sincronização de progresso na nuvem',
-        'Notificações de novos lançamentos',
-      ],
+      period: t.monthUnit,
+      features: t.monthlyModalFeatures,
     },
     annual: {
       id: 'annual' as const,
       name: t.annual,
       price: '29,99',
-      period: 'ano',
+      period: t.yearUnit,
       badge: t.bestValue,
-      features: [
-        'Tudo incluído no plano Mensal',
-        'Poupe mais de 37% em comparação com o mensal',
-        'Suporte prioritário ao leitor',
-        'Acesso antecipado a pré-lançamentos exclusivos',
-      ],
+      features: t.annualModalFeatures,
     },
   };
 
@@ -78,12 +71,12 @@ export default function SubscriptionModal({
       if (!response.ok) {
         if (data.code === 'STRIPE_NOT_CONFIGURED' || data.code === 'STRIPE_INVALID_KEY') {
           setStripeError({
-            message: data.message || 'Configuração da chave Stripe inválida ou não encontrada.',
+            message: data.message || t.stripeConfigErrorFallback,
             isConfigError: true,
           });
         } else {
           setStripeError({
-            message: data.message || data.error || 'Erro ao processar o pagamento online.',
+            message: data.message || data.error || t.stripeGenericError,
           });
         }
         setStripeLoading(false);
@@ -93,7 +86,6 @@ export default function SubscriptionModal({
       if (data.url) {
         setStripeLoading(false);
         setStripeCheckoutUrl(data.url);
-        // Attempt direct navigation when not framed; inside iframe users use the secure anchor button
         try {
           if (window.top === window.self) {
             window.location.href = data.url;
@@ -102,19 +94,23 @@ export default function SubscriptionModal({
           // Cross-origin iframe prevents top navigation; anchor CTA in UI opens Stripe Checkout securely
         }
       } else {
-        throw new Error('URL de checkout inválida retornada pelo servidor.');
+        throw new Error(t.stripeGenericError);
       }
     } catch (err) {
       console.error('Erro de rede ao ligar ao servidor:', err);
       setStripeError({
-        message: 'Não foi possível estabelecer ligação ao servidor de pagamentos. Tente novamente.',
+        message: t.stripeNetworkError,
       });
       setStripeLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 sm:p-6">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+    >
       <div
         className="fixed inset-0 bg-brand-darker/80 backdrop-blur-md transition-opacity"
         onClick={onClose}
@@ -125,7 +121,7 @@ export default function SubscriptionModal({
           type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 hover:text-brand-gold transition-colors z-20 cursor-pointer"
-          aria-label="Fechar"
+          aria-label={t.close}
         >
           <X className="w-5 h-5" />
         </button>
@@ -135,11 +131,11 @@ export default function SubscriptionModal({
           <div className="relative space-y-2">
             <div className="inline-flex items-center space-x-1.5 text-brand-gold text-xs font-bold uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Acesso Membro Ilimitado</span>
+              <span>{t.unlimitedMemberAccess}</span>
             </div>
-            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">Caseiro Editora Premium</h3>
+            <h3 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight">{t.premiumTitle}</h3>
             <p className="text-xs text-gray-300 max-w-md mx-auto">
-              Desbloqueie todo o catálogo em 6 idiomas, sincronize o progresso e leia offline.
+              {t.premiumSub}
             </p>
           </div>
         </div>
@@ -179,7 +175,7 @@ export default function SubscriptionModal({
                   }}
                   className="mt-8 w-full py-2.5 rounded-lg text-xs font-bold bg-brand-medium text-white hover:bg-brand-dark transition-colors text-center cursor-pointer"
                 >
-                  Selecionar Plano Mensal
+                  {t.selectMonthlyPlan}
                 </button>
               </div>
 
@@ -219,14 +215,14 @@ export default function SubscriptionModal({
                   }}
                   className="mt-8 w-full py-2.5 rounded-lg text-xs font-bold bg-brand-gold text-brand-dark hover:bg-brand-gold-light transition-colors text-center shadow-md cursor-pointer"
                 >
-                  Selecionar Plano Anual
+                  {t.selectAnnualPlan}
                 </button>
               </div>
             </div>
 
             <div className="flex items-center justify-center space-x-2 text-xs text-gray-500 dark:text-gray-400 border-t border-brand-gray/30 dark:border-brand-medium/15 pt-4">
-              <Shield className="w-4 h-4 text-brand-gold" />
-              <span>Validação server-side garantida · Pagamentos encriptados via Stripe</span>
+              <Shield className="w-4 h-4 text-brand-gold shrink-0" />
+              <span>{t.stripeSecurityFooter}</span>
             </div>
           </div>
         ) : (
@@ -242,10 +238,10 @@ export default function SubscriptionModal({
                 className="text-xs text-brand-medium dark:text-brand-gold hover:underline flex items-center space-x-1 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Alterar plano selecionado</span>
+                <span>{t.changeSelectedPlan}</span>
               </button>
               <span className="text-sm font-bold text-brand-medium dark:text-brand-gold">
-                Total: €{plans[selectedPlan].price} / {plans[selectedPlan].period}
+                {t.totalLabel}: €{plans[selectedPlan].price} / {plans[selectedPlan].period}
               </span>
             </div>
 
@@ -253,7 +249,7 @@ export default function SubscriptionModal({
               <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/35 p-4 rounded-xl text-xs space-y-2 animate-fade-in text-brand-charcoal dark:text-gray-200">
                 <p className="font-semibold text-red-800 dark:text-red-400 flex items-center gap-1.5">
                   <Shield className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                  <span>{stripeError.isConfigError ? 'Configuração do Stripe Pendente' : 'Erro no Pagamento'}</span>
+                  <span>{stripeError.isConfigError ? t.stripeConfigPending : t.paymentErrorTitle}</span>
                 </p>
                 <p className="text-xs text-gray-600 dark:text-gray-300">{stripeError.message}</p>
               </div>
@@ -266,10 +262,10 @@ export default function SubscriptionModal({
                 </div>
                 <div className="space-y-1.5">
                   <h4 className="font-serif font-bold text-lg sm:text-xl text-brand-dark dark:text-brand-gold">
-                    Sessão Oficial Stripe Pronta
+                    {t.stripeSessionReady}
                   </h4>
                   <p className="text-xs text-gray-600 dark:text-gray-300 max-w-sm mx-auto leading-relaxed">
-                    Por segurança bancária, conclua a assinatura no portal encriptado da Stripe. Após pagar, a sua conta é validada automaticamente.
+                    {t.stripeSessionDesc}
                   </p>
                 </div>
 
@@ -280,7 +276,7 @@ export default function SubscriptionModal({
                     rel="noopener noreferrer"
                     className="w-full inline-flex items-center justify-center space-x-2 px-6 py-3.5 rounded-xl bg-brand-gold text-brand-dark font-extrabold text-sm shadow-lg hover:bg-brand-gold-light transition-all cursor-pointer"
                   >
-                    <span>Pagar Agora no Stripe</span>
+                    <span>{t.payNowStripe}</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>
 
@@ -290,7 +286,7 @@ export default function SubscriptionModal({
                       onClick={() => setStripeCheckoutUrl(null)}
                       className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 underline cursor-pointer"
                     >
-                      Gerar nova sessão
+                      {t.generateNewSession}
                     </button>
                   </div>
                 </div>
@@ -298,7 +294,7 @@ export default function SubscriptionModal({
             ) : (
               <div className="space-y-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                  Checkout Encriptado Oficial
+                  {t.officialEncryptedCheckout}
                 </p>
 
                 <button
@@ -315,10 +311,10 @@ export default function SubscriptionModal({
                     )}
                     <div>
                       <span className="text-sm font-bold block text-brand-dark dark:text-white">
-                        Pagar com Cartão, Apple Pay ou Google Pay
+                        {t.payWithCardsWallets}
                       </span>
                       <span className="text-xs text-gray-500 dark:text-gray-400">
-                        Portal oficial Stripe · Ativação verificada após pagamento
+                        {t.stripePortalNote}
                       </span>
                     </div>
                   </div>
@@ -326,7 +322,7 @@ export default function SubscriptionModal({
                 </button>
 
                 <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed text-center pt-2">
-                  Sem fidelização. Pode cancelar a renovação automática a qualquer momento na Área do Utilizador.
+                  {t.noCommitmentNote}
                 </p>
               </div>
             )}

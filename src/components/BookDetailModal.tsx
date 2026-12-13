@@ -1,4 +1,6 @@
 import { Book, TranslationSet } from '../types';
+import { translateCategory } from '../data/translations';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { X, Play, Download, Lock, Heart, Star, BookMarked, Layers, BookOpen } from 'lucide-react';
 
 interface BookDetailModalProps {
@@ -28,6 +30,8 @@ export default function BookDetailModal({
   onSubscribe,
   onDownload,
 }: BookDetailModalProps) {
+  useEscapeKey(onClose);
+
   const recommendations = allBooks
     .filter((b) => b.category === book.category && b.id !== book.id)
     .slice(0, 3);
@@ -47,7 +51,11 @@ export default function BookDetailModal({
   const coverSrc = book.coverUrl || '/default-cover.jpg';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 sm:p-6 md:p-8">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 sm:p-6 md:p-8"
+      role="dialog"
+      aria-modal="true"
+    >
       <div
         className="fixed inset-0 bg-brand-darker/80 backdrop-blur-md transition-opacity duration-300"
         onClick={onClose}
@@ -58,7 +66,7 @@ export default function BookDetailModal({
           type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white hover:scale-105 transition-all z-20 shadow-md cursor-pointer"
-          aria-label="Fechar"
+          aria-label={t.close}
         >
           <X className="w-5 h-5" />
         </button>
@@ -84,7 +92,7 @@ export default function BookDetailModal({
         <div className="md:w-7/12 p-6 sm:p-8 flex flex-col justify-between max-h-[90vh] overflow-y-auto">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-brand-medium dark:text-brand-gold mb-2">
-              {book.category} · {getFlagEmoji(book.language)} {book.language.toUpperCase()} · {book.pages} {t.pagesAbbrev}
+              {translateCategory(book.category, t)} · {getFlagEmoji(book.language)} {book.language.toUpperCase()} · {book.pages} {t.pagesAbbrev}
             </p>
 
             <h2 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-brand-dark dark:text-white leading-tight mb-2">
@@ -96,20 +104,20 @@ export default function BookDetailModal({
             </p>
 
             <div className="border-t border-brand-gray/30 dark:border-brand-medium/15 pt-4 mt-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Sinopse</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">{t.synopsis}</h4>
               <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
                 {book.description}
               </p>
             </div>
 
-            <div className="flex items-center space-x-6 text-xs text-gray-500 dark:text-gray-400 mt-5 bg-brand-light dark:bg-brand-dark/25 p-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/10">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-gray-500 dark:text-gray-400 mt-5 bg-brand-light dark:bg-brand-dark/25 p-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/10">
               <span className="flex items-center space-x-1.5">
                 <BookMarked className="w-4 h-4 text-brand-gold" />
-                <span>Ano: {book.publishedYear}</span>
+                <span>{t.yearLabel}: {book.publishedYear}</span>
               </span>
               <span className="flex items-center space-x-1.5">
                 <Layers className="w-4 h-4 text-brand-gold" />
-                <span>Formato: Leitor Web · PDF · EPUB</span>
+                <span>{t.formatLabel}: {t.formatValue}</span>
               </span>
             </div>
           </div>
@@ -127,14 +135,15 @@ export default function BookDetailModal({
                     className="flex-grow flex items-center justify-center space-x-2 px-6 py-3.5 bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold rounded-xl shadow-md transition-all cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-brand-dark" />
-                    <span>Ler E-Book Online</span>
+                    <span>{t.readOnline}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onToggleFavorite(book.id)}
                     className="px-4 py-3.5 rounded-xl border border-brand-medium/30 hover:bg-brand-medium/10 text-brand-medium dark:text-brand-gold transition-colors cursor-pointer"
-                    title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                    title={isFavorite ? t.removeFromFavorites : t.addToFavorites}
+                    aria-label={isFavorite ? t.removeFromFavorites : t.addToFavorites}
                   >
                     <Heart className={`w-5 h-5 ${isFavorite ? 'fill-brand-gold text-brand-gold' : ''}`} />
                   </button>
@@ -147,7 +156,7 @@ export default function BookDetailModal({
                     className="flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-xs font-semibold bg-brand-medium/10 hover:bg-brand-medium/20 text-brand-medium dark:text-brand-gold-light transition-all cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-brand-gold" />
-                    <span>Descarregar PDF</span>
+                    <span>{t.downloadPdf}</span>
                   </button>
                   <button
                     type="button"
@@ -155,7 +164,7 @@ export default function BookDetailModal({
                     className="flex items-center justify-center space-x-1.5 py-2.5 rounded-lg text-xs font-semibold bg-brand-medium/10 hover:bg-brand-medium/20 text-brand-medium dark:text-brand-gold-light transition-all cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-brand-gold" />
-                    <span>Descarregar EPUB</span>
+                    <span>{t.downloadEpub}</span>
                   </button>
                 </div>
               </div>
@@ -166,9 +175,9 @@ export default function BookDetailModal({
                     <Lock className="w-4 h-4" />
                   </div>
                   <div>
-                    <h5 className="text-sm font-bold font-serif text-brand-gold-light">Amostra Gratuita Disponível</h5>
+                    <h5 className="text-sm font-bold font-serif text-brand-gold-light">{t.freeSampleAvailable}</h5>
                     <p className="text-xs text-gray-300">
-                      Leia os primeiros capítulos gratuitamente ou subscreva por €3,99/mês para desbloquear toda a obra e efetuar downloads.
+                      {t.freeSampleDesc}
                     </p>
                   </div>
                 </div>
@@ -203,7 +212,7 @@ export default function BookDetailModal({
 
           {recommendations.length > 0 && (
             <div className="mt-6 pt-4 border-t border-brand-gray/30 dark:border-brand-medium/15">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Recomendados para Si</h5>
+              <h5 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">{t.recommendedForYou}</h5>
               <div className="grid grid-cols-3 gap-3">
                 {recommendations.map((rec) => (
                   <div

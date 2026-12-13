@@ -3,6 +3,7 @@ import { signInWithPopup, signInWithRedirect } from 'firebase/auth';
 import { X, AlertCircle, Loader2, ShieldCheck, BookOpen, ExternalLink } from 'lucide-react';
 import { auth, googleProvider } from '../firebase';
 import { TranslationSet } from '../types';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface AuthModalProps {
   t: TranslationSet;
@@ -21,6 +22,8 @@ export default function AuthModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [showRedirectFallback, setShowRedirectFallback] = useState(false);
 
+  useEscapeKey(onClose);
+
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
 
   const handleGoogleSignIn = async () => {
@@ -32,7 +35,7 @@ export default function AuthModal({
       const result = await signInWithPopup(auth, googleProvider);
       const fbUser = result.user;
       const email = (fbUser.email || '').toLowerCase();
-      const name = fbUser.displayName || email.split('@')[0] || 'Leitor';
+      const name = fbUser.displayName || email.split('@')[0] || t.userLabel;
 
       if (onLoginSuccess) {
         onLoginSuccess(email, name, fbUser.uid);
@@ -45,34 +48,24 @@ export default function AuthModal({
 
       if (code === 'auth/popup-closed-by-user' || code === 'auth/user-cancelled') {
         if (isInIframe) {
-          setErrorMsg(
-            'No telemóvel, a pré-visualização interna do AI Studio bloqueia o regresso do login Google. Toque no botão abaixo para abrir a aplicação diretamente no Safari/navegador e entrar como Admin.'
-          );
+          setErrorMsg(t.authErrIframeCancel);
         } else {
-          setErrorMsg(
-            'A janela de autenticação Google foi cancelada ou bloqueada pelo Safari. Tente novamente ou use o login na mesma janela abaixo.'
-          );
+          setErrorMsg(t.authErrPopupCancel);
           setShowRedirectFallback(true);
         }
       } else if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        setErrorMsg(
-          isInIframe
-            ? 'O navegador bloqueou a janela pop-up dentro da pré-visualização. Abra a aplicação diretamente no navegador pelo botão abaixo.'
-            : 'O navegador bloqueou a janela pop-up (comum no Safari/iPhone). Permita pop-ups ou utilize a opção abaixo na mesma janela.'
-        );
+        setErrorMsg(isInIframe ? t.authErrPopupBlockedIframe : t.authErrPopupBlocked);
         if (!isInIframe) {
           setShowRedirectFallback(true);
         }
       } else if (code === 'auth/unauthorized-domain') {
         setErrorMsg(
-          `O domínio "${host}" ainda não está autorizado no Firebase Authentication (Settings → Authorized domains).`
+          `Firebase Authentication: "${host}" is not in Authorized domains.`
         );
       } else if (code === 'auth/network-request-failed') {
-        setErrorMsg('Sem ligação à internet ou pedido bloqueado. Verifique a sua ligação e tente novamente.');
+        setErrorMsg(t.authErrNetwork);
       } else {
-        setErrorMsg(
-          `Não foi possível iniciar sessão com o Google (${code || 'erro desconhecido'}). Tente novamente.`
-        );
+        setErrorMsg(`${t.authErrGeneric}${code ? ` (${code})` : ''}`);
         if (!isInIframe) {
           setShowRedirectFallback(true);
         }
@@ -89,13 +82,17 @@ export default function AuthModal({
       await signInWithRedirect(auth, googleProvider);
     } catch (err: any) {
       console.error('Erro no redirecionamento Google:', err);
-      setErrorMsg(`Não foi possível redirecionar para o Google (${err?.code || 'erro'}).`);
+      setErrorMsg(`${t.authErrRedirect}${err?.code ? ` (${err.code})` : ''}`);
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
       <div
         className="fixed inset-0 bg-brand-darker/80 backdrop-blur-md transition-opacity"
         onClick={onClose}
@@ -106,7 +103,7 @@ export default function AuthModal({
           type="button"
           onClick={onClose}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 hover:text-brand-gold transition-colors cursor-pointer"
-          aria-label="Fechar"
+          aria-label={t.close}
         >
           <X className="w-5 h-5" />
         </button>
@@ -117,12 +114,10 @@ export default function AuthModal({
               <BookOpen className="w-6 h-6" />
             </div>
             <h3 className="font-serif text-2xl font-bold tracking-tight text-brand-dark dark:text-white">
-              {subscribeIntent ? 'Entre para continuar para o pagamento' : t.login}
+              {subscribeIntent ? t.authSubscribeTitle : t.login}
             </h3>
             <p className="text-xs text-gray-500 dark:text-gray-300 leading-relaxed">
-              {subscribeIntent
-                ? 'Inicie sessão com a sua conta Google para associar a assinatura à sua conta. O ecrã de pagamento Stripe abrirá automaticamente logo a seguir.'
-                : 'Aceda à sua conta Caseiro Editora com autenticação segura Google para sincronizar favoritos, progresso de leitura, subscrições e acesso de administração.'}
+              {subscribeIntent ? t.authSubscribeDesc : t.authDefaultDesc}
             </p>
           </div>
 
@@ -140,7 +135,7 @@ export default function AuthModal({
                   className="w-full py-2.5 px-3 rounded-lg bg-brand-medium text-white font-semibold text-xs flex items-center justify-center space-x-1.5 hover:bg-brand-dark transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Abrir App no Navegador (Safari)</span>
+                  <span>{t.openInBrowser}</span>
                 </a>
               )}
               {showRedirectFallback && (
@@ -151,7 +146,7 @@ export default function AuthModal({
                   className="w-full py-2 px-3 rounded-lg bg-brand-medium text-white font-semibold text-xs flex items-center justify-center space-x-1.5 hover:bg-brand-dark transition-colors cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Abrir login Google na mesma janela</span>
+                  <span>{t.openGoogleSameWindow}</span>
                 </button>
               )}
             </div>
@@ -166,7 +161,7 @@ export default function AuthModal({
             {isLoading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin text-brand-dark" />
-                <span>A autenticar com segurança...</span>
+                <span>{t.authenticating}</span>
               </>
             ) : (
               <>
@@ -176,7 +171,7 @@ export default function AuthModal({
                     d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
                   />
                 </svg>
-                <span>Continuar com Google</span>
+                <span>{t.continueWithGoogle}</span>
               </>
             )}
           </button>
@@ -184,7 +179,7 @@ export default function AuthModal({
           <div className="pt-4 border-t border-brand-gray/25 dark:border-brand-medium/20 flex items-start space-x-2.5 text-left">
             <ShieldCheck className="w-4 h-4 text-brand-gold shrink-0 mt-0.5" />
             <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
-              Para aceder ao <strong>Painel Admin</strong>, inicie sessão com a conta Google do editor (<strong>smaccaseiro@gmail.com</strong>).
+              {t.adminNoticePrefix} <strong>{t.adminPanel}</strong>, {t.adminNoticeSuffix}
             </p>
           </div>
         </div>

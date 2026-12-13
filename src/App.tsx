@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, MouseEvent } from 'react';
+import { useState, useEffect, useRef, MouseEvent, ComponentType } from 'react';
 import { onAuthStateChanged, signOut, getRedirectResult } from 'firebase/auth';
-import { translations } from './data/translations';
+import { translations, translateCategory, formatWorkCount } from './data/translations';
 import { initialBooks } from './data/initialBooks';
 import { Book, UserProfile, AppLanguage } from './types';
 import { loadBooksFromIndexedDB, saveBooksToIndexedDB, cleanBookForLocalStorage } from './utils/dbStorage';
@@ -32,7 +32,24 @@ import Footer from './components/Footer';
 import AuthModal from './components/AuthModal';
 import InfoModals from './components/InfoModals';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { Search, Bell, CheckCircle } from 'lucide-react';
+import {
+  Search,
+  Bell,
+  CheckCircle,
+  ChevronDown,
+  RotateCcw,
+  BookOpen,
+  Rocket,
+  Sparkles,
+  Heart,
+  Landmark,
+  Briefcase,
+  UtensilsCrossed,
+  HeartPulse,
+  Compass,
+} from 'lucide-react';
+
+const SUPPORTED_LANGUAGES: AppLanguage[] = ['pt', 'en', 'de', 'es', 'fr', 'it'];
 
 const DEFAULT_CATEGORIES = [
   'Mistério',
@@ -44,6 +61,21 @@ const DEFAULT_CATEGORIES = [
   'Gastronomia',
   'Saúde',
 ];
+
+const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  'Mistério': Compass,
+  'Ficção Científica': Rocket,
+  'Desenvolvimento Pessoal': Sparkles,
+  'Romance': Heart,
+  'História': Landmark,
+  'Negócios': Briefcase,
+  'Gastronomia': UtensilsCrossed,
+  'Saúde': HeartPulse,
+};
+
+function getCategoryIcon(category: string): ComponentType<{ className?: string }> {
+  return CATEGORY_ICONS[category] || BookOpen;
+}
 
 function getDeletedCategories(): Set<string> {
   try {
@@ -66,32 +98,57 @@ function mergeWithDefaultCategories(existing: string[]): string[] {
   return Array.from(merged);
 }
 
+function CatalogSkeletonGrid() {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 animate-pulse">
+      {Array.from({ length: 4 }).map((_, idx) => (
+        <div
+          key={idx}
+          className="rounded-xl overflow-hidden bg-white dark:bg-brand-charcoal border border-brand-gray/40 dark:border-brand-medium/20 shadow-md"
+        >
+          <div className="aspect-[3/4] w-full bg-brand-gray/50 dark:bg-brand-dark/70" />
+          <div className="p-4 space-y-2.5">
+            <div className="h-4 w-3/4 rounded bg-brand-gray/60 dark:bg-white/10" />
+            <div className="h-3 w-1/2 rounded bg-brand-gray/50 dark:bg-white/10" />
+            <div className="h-3 w-full rounded bg-brand-gray/40 dark:bg-white/5" />
+            <div className="h-3 w-5/6 rounded bg-brand-gray/40 dark:bg-white/5" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function App() {
-  const [currentLang, setCurrentLang] = useState<AppLanguage>('pt');
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [currentLang, setCurrentLang] = useState<AppLanguage>(() => {
+    try {
+      const saved = localStorage.getItem('caseiro_lang') as AppLanguage | null;
+      if (saved && SUPPORTED_LANGUAGES.includes(saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'pt';
+  });
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('caseiro_theme');
+      if (saved === 'light' || saved === 'dark') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'dark';
+  });
 
   const DUMMY_IDS = new Set(['1', '2', '3', '4', '5', '6', '7', '8']);
   const isInitialLoadDoneRef = useRef(false);
 
-  const [books, setBooks] = useState<Book[]>(() => {
-    try {
-      const deletedIds = new Set<string>([
-        ...JSON.parse(localStorage.getItem('caseiro_deleted_book_ids') || '[]'),
-        ...Array.from(DUMMY_IDS),
-      ]);
-      const saved = localStorage.getItem('caseiro_books');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter((b: Book) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
-          if (valid.length > 0) return valid;
-        }
-      }
-      return initialBooks.filter((b) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
-    } catch {
-      return initialBooks.filter((b) => !DUMMY_IDS.has(b.id));
-    }
-  });
+  const [books, setBooks] = useState<Book[]>([]);
+  const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(true);
 
   const [categories, setCategories] = useState<string[]>(() => {
     try {
@@ -207,6 +264,16 @@ export default function App() {
     setTimeout(() => setNotification(null), 4500);
   };
 
+  // Persist language & sync <html lang>
+  useEffect(() => {
+    document.documentElement.lang = currentLang;
+    try {
+      localStorage.setItem('caseiro_lang', currentLang);
+    } catch {
+      // ignore
+    }
+  }, [currentLang]);
+
   // Persist active tab
   useEffect(() => {
     try {
@@ -216,7 +283,7 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Synchronize CSS Class for Light / Dark Mode
+  // Synchronize CSS Class & persist Light / Dark Mode
   useEffect(() => {
     const root = window.document.documentElement;
     const body = window.document.body;
@@ -230,6 +297,11 @@ export default function App() {
       body.classList.remove('dark');
       body.style.backgroundColor = '#f4f6f4';
       body.style.color = '#1c2420';
+    }
+    try {
+      localStorage.setItem('caseiro_theme', theme);
+    } catch {
+      // ignore
     }
   }, [theme]);
 
@@ -312,12 +384,7 @@ export default function App() {
             subscriptionRenewal: renewalStr,
             stripeSessionId: pending.sessionId,
           });
-          showToast(
-            pending.plan === 'annual'
-              ? 'Subscrição Anual verificada e ativada com sucesso!'
-              : 'Subscrição Mensal verificada e ativada com sucesso!',
-            'success'
-          );
+          showToast(translations[currentLang].paymentSuccess, 'success');
         }
 
         setCurrentUser({ ...profile, isAdmin: isAdmin || profile.isAdmin });
@@ -344,7 +411,7 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Load books & categories from Firestore + Server API + IndexedDB fallback
+  // Load books & categories from Firestore + Server API + IndexedDB/localStorage fallback (no initial 2-book flash)
   useEffect(() => {
     let isMounted = true;
 
@@ -413,29 +480,51 @@ export default function App() {
         }
       }
 
-      const merged = Array.from(mergedMap.values());
+      let finalBooks = Array.from(mergedMap.values());
+      const serverFailed = serverResult.status === 'rejected' || !Array.isArray(serverResult.value);
+      const firestoreFailed = firestoreResult.status === 'rejected';
 
-      if (merged.length > 0) {
-        setBooks(merged);
-        saveBooksToIndexedDB(merged);
-        try {
-          localStorage.setItem('caseiro_books', JSON.stringify(merged.map(cleanBookForLocalStorage)));
-        } catch {
-          // ignore
-        }
-      } else if (serverResult.status === 'rejected' && firestoreResult.status === 'rejected') {
+      if (finalBooks.length === 0 && serverFailed && firestoreFailed) {
         const idbBooks = await loadBooksFromIndexedDB();
-        if (isMounted && Array.isArray(idbBooks)) {
-          const activeBooks = idbBooks.filter((b: Book) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
-          setBooks(activeBooks);
+        if (isMounted && Array.isArray(idbBooks) && idbBooks.length > 0) {
+          finalBooks = idbBooks.filter((b: Book) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
+        }
+        if (finalBooks.length === 0) {
+          try {
+            const saved = localStorage.getItem('caseiro_books');
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (Array.isArray(parsed)) {
+                finalBooks = parsed.filter((b: Book) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (finalBooks.length === 0) {
+          finalBooks = initialBooks.filter((b) => !deletedIds.has(b.id) && !DUMMY_IDS.has(b.id));
         }
       }
 
-      if (fsCats.status === 'fulfilled' && Array.isArray(fsCats.value) && fsCats.value.length > 0) {
-        setCategories(mergeWithDefaultCategories(fsCats.value));
-      }
+      if (isMounted) {
+        setBooks(finalBooks);
+        if (finalBooks.length > 0) {
+          saveBooksToIndexedDB(finalBooks);
+          try {
+            localStorage.setItem('caseiro_books', JSON.stringify(finalBooks.map(cleanBookForLocalStorage)));
+          } catch {
+            // ignore
+          }
+        }
 
-      isInitialLoadDoneRef.current = true;
+        if (fsCats.status === 'fulfilled' && Array.isArray(fsCats.value) && fsCats.value.length > 0) {
+          setCategories(mergeWithDefaultCategories(fsCats.value));
+        }
+
+        isInitialLoadDoneRef.current = true;
+        setIsCatalogLoading(false);
+      }
     }
 
     loadCatalog();
@@ -481,7 +570,7 @@ export default function App() {
         .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
         .then(async ({ ok, data }) => {
           if (!ok || !data.paid) {
-            showToast(data.error || 'O pagamento ainda não foi confirmado pelo Stripe.', 'alert');
+            showToast(data.error || t.stripeGenericError, 'alert');
             return;
           }
 
@@ -511,24 +600,19 @@ export default function App() {
             } catch (err) {
               console.error('Erro ao gravar subscrição verificada:', err);
             }
-            showToast(
-              verifiedPlan === 'annual'
-                ? 'Subscrição Anual verificada e ativada com sucesso!'
-                : 'Subscrição Mensal verificada e ativada com sucesso!',
-              'success'
-            );
+            showToast(t.paymentSuccess, 'success');
           } else {
             pendingVerifiedStripeRef.current = { plan: verifiedPlan, sessionId };
-            showToast('Pagamento confirmado! Inicie sessão com Google para associar a subscrição à sua conta.', 'info');
+            showToast(t.paymentSuccess, 'info');
             setAuthOpen(true);
           }
         })
         .catch(() => {
-          showToast('Erro de rede ao validar a sessão Stripe.', 'alert');
+          showToast(t.stripeNetworkError, 'alert');
         });
     } else if (payment === 'cancel') {
       window.history.replaceState({}, document.title, window.location.pathname);
-      showToast('O pagamento foi cancelado. Pode tentar novamente quando desejar.', 'info');
+      showToast(t.toastPaymentCancelled, 'info');
     }
   }, [isAuthReady, currentUser]);
 
@@ -544,7 +628,7 @@ export default function App() {
     setCurrentUser(null);
     setAdminMode(false);
     setActiveTab('home');
-    showToast('Sessão terminada com sucesso.', 'info');
+    showToast(t.toastLogout, 'info');
   };
 
   // Persist Favorites / Reading History / Downloads to state + Firestore
@@ -575,7 +659,7 @@ export default function App() {
       ? currentUser.favorites.filter((id) => id !== bookId)
       : [...currentUser.favorites, bookId];
 
-    showToast(isFav ? 'Removido dos favoritos' : 'Adicionado aos favoritos!', isFav ? 'info' : 'success');
+    showToast(isFav ? t.toastFavRemoved : t.toastFavAdded, isFav ? 'info' : 'success');
     persistReadingState({ ...currentUser, favorites: updatedFavs });
   };
 
@@ -597,7 +681,7 @@ export default function App() {
         console.error('Erro ao cancelar subscrição:', err);
       }
     }
-    showToast('Assinatura cancelada com sucesso.', 'alert');
+    showToast(t.toastSubCancelled, 'alert');
   };
 
   const handleDownloadBook = (book: Book, format: 'pdf' | 'epub' = 'pdf') => {
@@ -634,17 +718,18 @@ export default function App() {
       } else {
         const fullText = `CASEIRO EDITORA - EDIÇÃO DIGITAL (${format.toUpperCase()})
 ========================================
-Título: ${book.title}
-Autor: ${book.author}
-Categoria: ${book.category}
-Ano de Publicação: ${book.publishedYear}
-Idioma: ${book.language.toUpperCase()}
+${t.brand}
+${book.title}
+${t.author}: ${book.author}
+${t.category}: ${translateCategory(book.category, t)}
+${t.yearLabel}: ${book.publishedYear}
+${t.language}: ${book.language.toUpperCase()}
 
-SINOPSE:
+${t.synopsis.toUpperCase()}:
 ${book.description}
 
 ========================================
-${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).join('\n\n')}
+${(book.content || []).map((chap, i) => `--- ${i + 1} ---\n\n${chap}`).join('\n\n')}
 `;
         const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -662,9 +747,9 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
 
     if (!currentUser.downloads.includes(book.id)) {
       persistReadingState({ ...currentUser, downloads: [...currentUser.downloads, book.id] });
-      showToast(`Ficheiro de "${book.title}" guardado com sucesso!`, 'success');
+      showToast(`"${book.title}" — ${t.downloads}`, 'success');
     } else {
-      showToast(`Ficheiro de "${book.title}" descarregado.`, 'info');
+      showToast(`"${book.title}" — ${t.downloads}`, 'info');
     }
   };
 
@@ -701,11 +786,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
     }
 
     upsertReadingProgress(activeBookReader.id, currentPage, progress, details);
-    const label =
-      details?.format === 'pdf' && details.pdfPage
-        ? `página ${details.pdfPage}`
-        : `página ${currentPage + 1}`;
-    showToast(`Progresso guardado: ${label} (${progress}%)`, 'success');
+    showToast(`${t.progressLabel}: ${progress}%`, 'success');
     setActiveBookReaderId(null);
   };
 
@@ -892,11 +973,22 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
     }
   };
 
+  const resetLibraryFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory('All');
+    setSelectedLanguage('All');
+  };
+
+  const hasActiveFilters = searchQuery.trim().length > 0 || selectedCategory !== 'All' || selectedLanguage !== 'All';
+
   const filteredBooks = books.filter((book) => {
+    const q = searchQuery.toLowerCase();
+    const translatedCat = translateCategory(book.category, t).toLowerCase();
     const matchesSearch =
-      book.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      book.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      book.category.toLowerCase().includes(searchQuery.toLowerCase());
+      book.title.toLowerCase().includes(q) ||
+      book.author.toLowerCase().includes(q) ||
+      book.category.toLowerCase().includes(q) ||
+      translatedCat.includes(q);
 
     const matchesCategory = selectedCategory === 'All' || book.category === selectedCategory;
     const matchesLanguage = selectedLanguage === 'All' || book.language === selectedLanguage;
@@ -918,6 +1010,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
     })
     .slice(0, 4);
 
+  const categoriesWithCounts = categories.map((cat) => ({
+    name: cat,
+    count: books.filter((b) => b.category === cat).length,
+  }));
+  const activeCategories = categoriesWithCounts.filter((c) => c.count > 0);
+  const comingSoonCategories = categoriesWithCounts.filter((c) => c.count === 0);
+
   return (
     <div className="min-h-screen flex flex-col justify-between transition-colors duration-300">
       <Header
@@ -935,7 +1034,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
         setAdminMode={setAdminMode}
       />
 
-      <OfflineIndicator />
+      <OfflineIndicator t={t} />
 
       {notification && (
         <div className="fixed bottom-6 right-6 z-50 p-4 rounded-xl shadow-2xl bg-white dark:bg-brand-charcoal text-brand-charcoal dark:text-gray-100 border border-brand-gray/40 dark:border-brand-medium/30 flex items-center space-x-3 max-w-sm animate-fade-in">
@@ -961,6 +1060,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           <div className="space-y-16">
             <Hero
               featuredBook={featuredBook}
+              isLoading={isCatalogLoading}
               t={t}
               isSubscribed={currentUser?.isSubscribed || false}
               onReadBook={(b, sampleMode) => openBookReader(b, sampleMode)}
@@ -999,7 +1099,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                           <h4 className="font-serif font-bold text-xs truncate text-brand-dark dark:text-white group-hover:text-brand-gold">
                             {matchedBook.title}
                           </h4>
-                          <p className="text-[10px] text-gray-400 mt-0.5">Progresso: {hist.progress}%</p>
+                          <p className="text-[10px] text-gray-400 mt-0.5">{t.progressLabel}: {hist.progress}%</p>
                           <div className="w-full bg-gray-200 dark:bg-brand-dark/50 rounded-full h-1 mt-1.5 overflow-hidden">
                             <div className="bg-brand-gold h-1 rounded-full" style={{ width: `${hist.progress}%` }} />
                           </div>
@@ -1036,13 +1136,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
               </div>
             )}
 
-            {/* Quick Catalog Preview on Home when not empty */}
-            {books.length > 0 && (
+            {/* Quick Catalog Preview on Home (skeleton while loading to avoid 2-book flash) */}
+            {(isCatalogLoading || books.length > 0) && (
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-left">
                 <div className="flex justify-between items-center mb-8">
                   <div className="flex items-center space-x-2.5">
                     <span className="w-2 h-6 bg-brand-gold rounded-full block" />
-                    <h3 className="font-serif text-2xl font-bold">Catálogo em Destaque</h3>
+                    <h3 className="font-serif text-2xl font-bold">{t.featuredCatalog}</h3>
                   </div>
                   <button
                     type="button"
@@ -1052,65 +1152,105 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                     }}
                     className="text-xs font-bold text-brand-medium dark:text-brand-gold hover:underline cursor-pointer"
                   >
-                    Explorar Biblioteca →
+                    {t.exploreLibrary} →
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {books.slice(0, 4).map((book) => (
-                    <BookCard
-                      key={book.id}
-                      book={book}
-                      t={t}
-                      isSubscribed={currentUser?.isSubscribed || false}
-                      isFavorite={currentUser?.favorites.includes(book.id) || false}
-                      onToggleFavorite={(e) => handleToggleFavorite(e, book.id)}
-                      onSelect={setActiveBookDetail}
-                      onReadSample={(b) => openBookReader(b, true)}
-                      onSubscribe={() => handleRequestSubscribe()}
-                    />
-                  ))}
-                </div>
+                {isCatalogLoading && books.length === 0 ? (
+                  <CatalogSkeletonGrid />
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {books.slice(0, 4).map((book) => (
+                      <BookCard
+                        key={book.id}
+                        book={book}
+                        t={t}
+                        isSubscribed={currentUser?.isSubscribed || false}
+                        isFavorite={currentUser?.favorites.includes(book.id) || false}
+                        onToggleFavorite={(e) => handleToggleFavorite(e, book.id)}
+                        onSelect={setActiveBookDetail}
+                        onReadSample={(b) => openBookReader(b, true)}
+                        onSubscribe={() => handleRequestSubscribe()}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Showcase Categories Selection */}
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-left">
-              <div className="flex justify-between items-center mb-8">
-                <div className="flex items-center space-x-2.5">
-                  <span className="w-2 h-6 bg-brand-gold rounded-full block" />
-                  <h3 className="font-serif text-2xl font-bold">Navegar por Categorias</h3>
+            {!isCatalogLoading && categories.length > 0 && (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-left space-y-6">
+                <div className="flex justify-between items-center">
+                  <div className="flex items-center space-x-2.5">
+                    <span className="w-2 h-6 bg-brand-gold rounded-full block" />
+                    <h3 className="font-serif text-2xl font-bold">{t.browseByCategory}</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('library');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-xs font-bold text-brand-medium dark:text-brand-gold hover:underline cursor-pointer"
+                  >
+                    {t.viewFullLibrary}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('library')}
-                  className="text-xs font-bold text-brand-medium dark:text-brand-gold hover:underline cursor-pointer"
-                >
-                  Ver toda a biblioteca
-                </button>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-4">
-                {categories.map((cat, index) => {
-                  const count = books.filter((b) => b.category === cat).length;
-                  return (
-                    <div
-                      key={index}
-                      onClick={() => {
-                        setSelectedCategory(cat);
-                        setActiveTab('library');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="p-5 rounded-2xl border border-brand-gray/30 dark:border-brand-medium/15 bg-white dark:bg-brand-charcoal text-center cursor-pointer hover:border-brand-gold hover:bg-brand-gold/5 transition-all shadow-xs"
-                    >
-                      <span className="text-xl block mb-2">📚</span>
-                      <h4 className="font-semibold text-xs text-brand-dark dark:text-white">{cat}</h4>
-                      <span className="text-[10px] text-gray-400 mt-1 block">{count} obras</span>
-                    </div>
-                  );
-                })}
+                {activeCategories.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {activeCategories.map((cat) => {
+                      const Icon = getCategoryIcon(cat.name);
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory(cat.name);
+                            setActiveTab('library');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="group p-5 rounded-2xl border border-brand-gold/30 dark:border-brand-gold/25 bg-white dark:bg-brand-charcoal hover:border-brand-gold hover:bg-brand-gold/5 transition-all shadow-sm hover:shadow-md flex items-center space-x-4 text-left cursor-pointer"
+                        >
+                          <div className="p-3 rounded-xl bg-brand-gold/15 text-brand-gold-dark dark:text-brand-gold border border-brand-gold/25 group-hover:scale-105 transition-transform shrink-0">
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-serif font-bold text-sm text-brand-dark dark:text-white group-hover:text-brand-medium dark:group-hover:text-brand-gold truncate">
+                              {translateCategory(cat.name, t)}
+                            </h4>
+                            <span className="text-xs text-gray-500 dark:text-gray-300 mt-0.5 block font-medium">
+                              {formatWorkCount(cat.count, t)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {comingSoonCategories.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {comingSoonCategories.map((cat) => {
+                      const Icon = getCategoryIcon(cat.name);
+                      return (
+                        <span
+                          key={cat.name}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-brand-gray/40 dark:border-brand-medium/20 bg-white/60 dark:bg-brand-charcoal/50 text-xs text-gray-500 dark:text-gray-400"
+                        >
+                          <Icon className="w-3.5 h-3.5 text-brand-gold/70 shrink-0" />
+                          <span className="font-medium">{translateCategory(cat.name, t)}</span>
+                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-brand-gold/10 text-brand-gold-dark dark:text-brand-gold font-semibold">
+                            {t.comingSoon}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
             {!currentUser?.isSubscribed && (
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1118,20 +1258,20 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                   <div className="absolute inset-0 bg-gradient-to-br from-brand-medium/60 to-brand-dark opacity-80" />
                   <div className="relative max-w-2xl mx-auto space-y-6">
                     <span className="text-brand-gold text-xs font-bold uppercase tracking-widest block">
-                      Assinatura Premium
+                      {t.promoEyebrow}
                     </span>
                     <h2 className="font-serif text-3xl sm:text-4xl font-bold">
-                      Leitura Ilimitada em Qualquer Dispositivo
+                      {t.promoTitle}
                     </h2>
                     <p className="text-sm text-gray-300">
-                      Descubra todas as obras de mistério, ficção e ensaios em 6 idiomas. Instale como app e leia offline quando desejar.
+                      {t.promoDesc}
                     </p>
                     <button
                       type="button"
                       onClick={() => handleRequestSubscribe('monthly')}
                       className="px-8 py-3.5 bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-extrabold rounded-xl shadow-lg transition-all text-sm cursor-pointer"
                     >
-                      Desbloquear Biblioteca por €3,99/mês
+                      {t.promoCta}
                     </button>
                   </div>
                 </div>
@@ -1143,13 +1283,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
         {activeTab === 'library' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-left space-y-8 animate-fade-in">
             <div>
-              <h2 className="font-serif text-3xl font-bold tracking-tight">Biblioteca Digital</h2>
-              <p className="text-xs text-gray-400 mt-1">Explore as nossas obras, leia amostras gratuitas e filtre por idioma ou categoria.</p>
+              <h2 className="font-serif text-3xl font-bold tracking-tight">{t.digitalLibraryTitle}</h2>
+              <p className="text-xs text-gray-400 mt-1">{t.digitalLibrarySub}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-white dark:bg-brand-charcoal p-4 rounded-2xl border border-brand-gray/30 dark:border-brand-medium/10 shadow-xs">
               <div className="md:col-span-6 relative">
-                <Search className="absolute left-3.5 top-3 h-4.5 w-4.5 text-gray-400" />
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4.5 w-4.5 text-gray-400 pointer-events-none" />
                 <input
                   type="text"
                   placeholder={t.searchPlaceholder}
@@ -1159,24 +1299,27 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                 />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-3 relative">
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-brand-gray/55 dark:border-brand-medium/25 bg-white dark:bg-brand-charcoal focus:ring-1 focus:ring-brand-gold focus:outline-none text-sm font-semibold"
+                  aria-label={t.category}
+                  className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-brand-gray/55 dark:border-brand-medium/25 bg-white dark:bg-brand-charcoal focus:ring-1 focus:ring-brand-gold focus:outline-none text-sm font-semibold cursor-pointer"
                 >
                   <option value="All">{t.allCategories}</option>
                   {categories.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
+                    <option key={cat} value={cat}>{translateCategory(cat, t)}</option>
                   ))}
                 </select>
+                <ChevronDown className="w-4 h-4 text-gray-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
               </div>
 
-              <div className="md:col-span-3">
+              <div className="md:col-span-3 relative">
                 <select
                   value={selectedLanguage}
                   onChange={(e) => setSelectedLanguage(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-brand-gray/55 dark:border-brand-medium/25 bg-white dark:bg-brand-charcoal focus:ring-1 focus:ring-brand-gold focus:outline-none text-sm font-semibold"
+                  aria-label={t.language}
+                  className="w-full appearance-none pl-3.5 pr-10 py-2.5 rounded-xl border border-brand-gray/55 dark:border-brand-medium/25 bg-white dark:bg-brand-charcoal focus:ring-1 focus:ring-brand-gold focus:outline-none text-sm font-semibold cursor-pointer"
                 >
                   <option value="All">{t.allLanguages}</option>
                   <option value="pt">🇵🇹 Português</option>
@@ -1186,10 +1329,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                   <option value="fr">🇫🇷 Français</option>
                   <option value="it">🇮🇹 Italiano</option>
                 </select>
+                <ChevronDown className="w-4 h-4 text-gray-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
-            {filteredBooks.length > 0 ? (
+            {isCatalogLoading && books.length === 0 ? (
+              <CatalogSkeletonGrid />
+            ) : filteredBooks.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {filteredBooks.map((book) => (
                   <BookCard
@@ -1206,8 +1352,18 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                 ))}
               </div>
             ) : (
-              <div className="p-12 text-center bg-white dark:bg-brand-charcoal rounded-2xl border border-dashed border-gray-300">
-                <p className="text-sm text-gray-400">Nenhum livro encontrado para os filtros selecionados.</p>
+              <div className="p-12 text-center bg-white dark:bg-brand-charcoal rounded-2xl border border-dashed border-brand-gray dark:border-brand-medium/30 space-y-4">
+                <p className="text-sm text-gray-500 dark:text-gray-300">{t.noBooksFound}</p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetLibraryFilters}
+                    className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-xs shadow-sm transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{t.clearFilters}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1216,9 +1372,9 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
         {activeTab === 'plans' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 animate-fade-in">
             <div className="text-center space-y-4 max-w-2xl mx-auto mb-12">
-              <h2 className="font-serif text-3xl sm:text-4xl font-bold">Planos Simples e Transparentes</h2>
+              <h2 className="font-serif text-3xl sm:text-4xl font-bold">{t.plansTitle}</h2>
               <p className="text-xs text-gray-400">
-                Assine e aceda de forma imediata à totalidade dos e-books. Sem taxas ocultas nem fidelização.
+                {t.plansSub}
               </p>
             </div>
 
@@ -1226,26 +1382,20 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
               <div className="rounded-2xl p-8 bg-white dark:bg-brand-charcoal border-2 border-brand-gray/30 dark:border-brand-medium/10 flex flex-col justify-between shadow-md">
                 <div>
                   <span className="text-xs font-bold uppercase text-brand-medium dark:text-brand-gold tracking-widest">
-                    Plano Essencial
+                    {t.essentialPlan}
                   </span>
                   <h3 className="font-serif text-2xl font-bold mt-2">{t.monthly}</h3>
                   <div className="mt-4 flex items-baseline text-brand-dark dark:text-white">
                     <span className="text-4xl font-extrabold tracking-tight">€3,99</span>
-                    <span className="ml-1 text-sm text-gray-400">/mês</span>
+                    <span className="ml-1 text-sm text-gray-400">{t.perMonth}</span>
                   </div>
                   <ul className="mt-8 space-y-3.5 text-xs text-gray-500 dark:text-gray-300">
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span>Catálogo completo de livros em 6 idiomas</span>
-                    </li>
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span>Leitor digital integrado + downloads PDF/EPUB</span>
-                    </li>
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span>Sincronização na nuvem entre dispositivos</span>
-                    </li>
+                    {t.monthlyPageFeatures.map((feat, idx) => (
+                      <li key={idx} className="flex items-start space-x-2.5">
+                        <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
@@ -1265,28 +1415,22 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
 
                 <div>
                   <span className="text-xs font-bold uppercase text-brand-gold tracking-widest">
-                    Acesso Anual Premium
+                    {t.annualPremiumAccess}
                   </span>
                   <h3 className="font-serif text-2xl font-bold mt-2 text-brand-gold">{t.annual}</h3>
                   <div className="mt-4 flex items-baseline text-brand-dark dark:text-white">
                     <span className="text-4xl font-extrabold tracking-tight">€29,99</span>
-                    <span className="ml-1 text-sm text-gray-400">/ano</span>
+                    <span className="ml-1 text-sm text-gray-400">{t.perYear}</span>
                   </div>
                   <ul className="mt-8 space-y-3.5 text-xs text-gray-500 dark:text-gray-300">
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span>Todos os recursos do plano Mensal</span>
-                    </li>
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span className="font-semibold text-brand-medium dark:text-brand-gold">
-                        Poupe mais de 37% em comparação com o mensal
-                      </span>
-                    </li>
-                    <li className="flex items-start space-x-2.5">
-                      <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
-                      <span>Apoio prioritário ao leitor</span>
-                    </li>
+                    {t.annualPageFeatures.map((feat, idx) => (
+                      <li key={idx} className="flex items-start space-x-2.5">
+                        <CheckCircle className="w-4.5 h-4.5 text-brand-gold shrink-0 mt-0.5" />
+                        <span className={idx === 1 ? 'font-semibold text-brand-medium dark:text-brand-gold' : ''}>
+                          {feat}
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
 
@@ -1332,12 +1476,12 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           ) : (
             <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-5">
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-brand-dark dark:text-white">
-                Painel de Administração
+                {t.adminPanel}
               </h2>
               {currentUser ? (
                 <>
                   <p className="text-sm text-gray-500 dark:text-gray-300 leading-relaxed">
-                    Está autenticado como <strong>{currentUser.email}</strong>. O acesso ao painel de administração é exclusivo da conta Google do editor (<strong>{ADMIN_EMAIL}</strong>).
+                    {t.adminRestrictedLoggedInPrefix} <strong>{currentUser.email}</strong>. {t.adminRestrictedLoggedInSuffix}
                   </p>
                   <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
                     <button
@@ -1348,21 +1492,21 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                       }}
                       className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-sm cursor-pointer"
                     >
-                      Trocar de Conta Google
+                      {t.switchGoogleAccount}
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab('home')}
                       className="px-6 py-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/30 text-sm font-semibold cursor-pointer"
                     >
-                      Voltar ao Início
+                      {t.backToHome}
                     </button>
                   </div>
                 </>
               ) : (
                 <>
                   <p className="text-sm text-gray-500 dark:text-gray-300 leading-relaxed">
-                    Inicie sessão com a sua conta Google de administrador (<strong>{ADMIN_EMAIL}</strong>) para gerir livros, categorias e mensagens.
+                    {t.adminRestrictedGuest}
                   </p>
                   <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
                     <button
@@ -1370,14 +1514,14 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
                       onClick={() => setAuthOpen(true)}
                       className="px-6 py-3 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-sm cursor-pointer"
                     >
-                      Entrar com Google (Admin)
+                      {t.loginWithGoogleAdmin}
                     </button>
                     <button
                       type="button"
                       onClick={() => setActiveTab('home')}
                       className="px-6 py-3 rounded-xl border border-brand-gray/40 dark:border-brand-medium/30 text-sm font-semibold cursor-pointer"
                     >
-                      Voltar ao Início
+                      {t.backToHome}
                     </button>
                   </div>
                 </>
@@ -1413,6 +1557,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       {activeBookReader && (
         <ReaderModal
           book={activeBookReader}
+          t={t}
           initialPage={
             readerSampleMode
               ? 0
@@ -1462,13 +1607,13 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
           onLoginSuccess={(email) => {
             const openedPayment = consumePendingSubscribeIntent();
             if (openedPayment || authSubscribeIntent) {
-              showToast('Sessão iniciada! Pode concluir a sua assinatura.', 'success');
+              showToast(t.toastLoginContinueSub, 'success');
             } else if (email === ADMIN_EMAIL) {
               setAdminMode(true);
               setActiveTab('admin');
-              showToast('Sessão iniciada como Administrador!', 'success');
+              showToast(t.toastLoginAdmin, 'success');
             } else {
-              showToast('Sessão iniciada com sucesso!', 'success');
+              showToast(t.toastLoginSuccess, 'success');
             }
           }}
         />
@@ -1477,6 +1622,7 @@ ${(book.content || []).map((chap, i) => `--- Secção ${i + 1} ---\n\n${chap}`).
       {activeInfoModal && (
         <InfoModals
           type={activeInfoModal}
+          t={t}
           onClose={() => setActiveInfoModal(null)}
         />
       )}

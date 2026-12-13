@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, FormEvent, ChangeEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, FormEvent, ChangeEvent, TouchEvent } from 'react';
 import { ReactReader, ReactReaderStyle, IReactReaderStyle } from 'react-reader';
 import type { NavItem, Rendition } from 'epubjs';
 import {
@@ -22,8 +22,12 @@ import {
   BookmarkCheck,
   Palette,
   Loader2,
+  Calendar,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
-import { Book, ReaderFormat, ReaderTheme, ReadingHistoryItem } from '../types';
+import { Book, ReaderFormat, ReaderTheme, ReadingHistoryItem, TranslationSet } from '../types';
+import { translations, translateCategory } from '../data/translations';
 import {
   dataUrlToArrayBuffer,
   loadReaderPreferences,
@@ -43,6 +47,7 @@ export interface ReaderProgressUpdate {
 
 export interface EbookReaderProps {
   book: Book;
+  t?: TranslationSet;
   initialPage?: number;
   initialHistory?: ReadingHistoryItem | null;
   isSampleMode?: boolean;
@@ -106,8 +111,21 @@ function isValidRemoteOrUploadUrl(url?: string): boolean {
   return url.startsWith('/uploads/') || url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/api/');
 }
 
+function isGenericPlaceholderContent(content?: string[]): boolean {
+  if (!Array.isArray(content) || content.length === 0) return true;
+  const nonEmpty = content.map((c) => (typeof c === 'string' ? c.trim() : '')).filter(Boolean);
+  if (nonEmpty.length === 0) return true;
+  if (/^Capítulo\s+1:\s*Introdução\s+a\s+/i.test(nonEmpty[0])) return true;
+  return nonEmpty.every(
+    (entry) =>
+      /^Capítulo\s+\d+:\s*(Introdução\s+a\s+|Desenvolvimento de Personagens|O Clímax Decisivo|Conclusão Geral)/i.test(entry) ||
+      /jornada extraordinária escrita por/i.test(entry)
+  );
+}
+
 export default function EbookReader({
   book,
+  t = translations.pt,
   initialPage = 0,
   initialHistory = null,
   isSampleMode = false,
@@ -170,13 +188,15 @@ export default function EbookReader({
     return book.pdfName || `${book.title}.pdf`;
   }, [book]);
 
+  const isPlaceholderContent = useMemo(
+    () => isGenericPlaceholderContent(book.content),
+    [book.content]
+  );
+
   const pages = useMemo<string[]>(() => {
-    if (book.content && book.content.length > 0) return book.content;
-    return [
-      `Sinopse e introdução de "${book.title}":\n\n${book.description || 'Obra literária publicada pela Caseiro Editora.'}`,
-      'Esta obra encontra-se preparada para leitura digital em formato EPUB, PDF ou Texto. Caso deseje ler um ficheiro do seu dispositivo, utilize a opção "Abrir Ficheiro" na barra superior.',
-    ];
-  }, [book.content, book.title, book.description]);
+    if (!isPlaceholderContent && book.content && book.content.length > 0) return book.content;
+    return [book.description || t.heroSub];
+  }, [isPlaceholderContent, book.content, book.description, t.heroSub]);
 
   // Storage key (if user opens a local file, scope persistence to that file so it also restores)
   const progressStorageKey = localFile ? `local_${localFile.name}` : book.id;
@@ -193,9 +213,7 @@ export default function EbookReader({
     if (restoredProgress.format === 'epub' && hasBookEpub) return 'epub';
     if (restoredProgress.format === 'pdf' && hasBookPdf) return 'pdf';
     if (hasBookEpub) return 'epub';
-    const hasCustomExtractedText =
-      book.content && book.content.length > 0 && !book.content[0]?.startsWith('Capítulo 1: Introdução a ');
-    if (hasBookPdf && !hasCustomExtractedText) return 'pdf';
+    if (hasBookPdf && isPlaceholderContent) return 'pdf';
     if (hasBookPdf && restoredProgress.pdfPage && restoredProgress.pdfPage > 1) return 'pdf';
     return 'text';
   };
@@ -585,6 +603,47 @@ export default function EbookReader({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleClose, handleNext, handlePrev, sideDrawer, appearanceOpen]);
 
+  const isEditorialPreview = activeFormat === 'text' && !localFile && isPlaceholderContent;
+
+  // Touch swipe navigation on mobile (for text & PDF modes; EPUB has native swipeable)
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  const handleTouchStart = useCallback(
+    (e: TouchEvent<HTMLDivElement>) => {
+      if (activeFormat === 'epub' || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+    },
+    [activeFormat]
+  );
+
+  const handleTouchEnd = useCallback(
+    (e: TouchEvent<HTMLDivElement>) => {
+      if (activeFormat === 'epub' || !touchStartRef.current || e.changedTouches.length !== 1) {
+        touchStartRef.current = null;
+        return;
+      }
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      const elapsed = Date.now() - start.time;
+
+      // Ignore slow drags or vertical scrolling
+      if (elapsed > 700 || Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) {
+        return;
+      }
+
+      if (dx < 0) {
+        handleNext();
+      } else {
+        handlePrev();
+      }
+    },
+    [activeFormat, handleNext, handlePrev]
+  );
+
   // Open a local EPUB or PDF directly in the reader
   const handleLocalFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -763,7 +822,7 @@ export default function EbookReader({
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="font-semibold whitespace-nowrap" style={{ color: palette.accent }}>
-                    Amostra gratuita
+                    {t.readerFreeSample}
                   </span>
                 </>
               )}
@@ -816,10 +875,10 @@ export default function EbookReader({
               onClick={() => localFileInputRef.current?.click()}
               className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors hover:opacity-85 whitespace-nowrap shrink-0 cursor-pointer"
               style={{ borderColor: palette.border, color: palette.text }}
-              title="Abrir ficheiro EPUB ou PDF do dispositivo"
+              title={t.readerOpenLocal}
             >
               <FolderOpen className="w-3.5 h-3.5" style={{ color: palette.accent }} />
-              <span className="hidden xl:inline">Abrir EPUB/PDF</span>
+              <span className="hidden xl:inline">{t.readerOpenLocal}</span>
             </button>
           )}
 
@@ -1165,7 +1224,11 @@ export default function EbookReader({
       )}
 
       {/* MAIN READING VIEWPORT */}
-      <div className="flex-grow flex relative overflow-hidden">
+      <div
+        className="flex-grow flex relative overflow-hidden"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         {/* Side Drawer: TOC or Search */}
         {sideDrawer && (
           <aside
@@ -1368,10 +1431,9 @@ export default function EbookReader({
               <div className="w-14 h-14 mx-auto rounded-full bg-brand-gold/15 border border-brand-gold/40 flex items-center justify-center text-brand-gold">
                 <Lock className="w-7 h-7" />
               </div>
-              <h3 className="font-serif text-2xl font-bold text-white">Fim da Amostra Gratuita</h3>
+              <h3 className="font-serif text-2xl font-bold text-white">{t.readerSampleGateTitle}</h3>
               <p className="text-xs text-gray-300 leading-relaxed">
-                Já leu as páginas de pré-visualização de <strong>{book.title}</strong>. Assine por{' '}
-                <strong>€3,99/mês</strong> ou <strong>€29,99/ano</strong> para desbloquear toda a obra e o catálogo completo.
+                {t.freeSampleDesc}
               </p>
               <div className="flex flex-col gap-2.5 pt-2">
                 {onSubscribe && (
@@ -1384,7 +1446,7 @@ export default function EbookReader({
                     className="w-full py-3.5 rounded-xl bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
                   >
                     <Star className="w-4 h-4 fill-brand-dark" />
-                    <span>Assinar e Continuar Leitura</span>
+                    <span>{t.readerSampleGateCta}</span>
                   </button>
                 )}
                 <button
@@ -1392,7 +1454,7 @@ export default function EbookReader({
                   onClick={() => setShowSampleGate(false)}
                   className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-gray-200 cursor-pointer"
                 >
-                  Voltar à Amostra
+                  {t.readerBackToSample}
                 </button>
               </div>
             </div>
@@ -1457,6 +1519,103 @@ export default function EbookReader({
               }
             }}
           />
+        ) : isEditorialPreview ? (
+          /* CLEAN EDITORIAL PREVIEW (replaces generic placeholder chapters) */
+          <div className="flex-grow flex justify-center p-4 sm:p-8 md:p-12 overflow-y-auto">
+            <article
+              className={`max-w-2xl w-full mx-auto py-4 px-2 sm:px-6 text-left select-text animate-fade-in ${
+                fontFamily === 'serif' ? 'font-serif' : 'font-sans'
+              }`}
+            >
+              <div
+                className="rounded-2xl border p-6 sm:p-8 space-y-6 shadow-sm"
+                style={{ backgroundColor: palette.surface, borderColor: palette.border }}
+              >
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest" style={{ color: palette.accent }}>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t.readerEditorialPreviewBadge}</span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-6 items-start">
+                  <div className="w-28 sm:w-32 aspect-[3/4] rounded-xl overflow-hidden shadow-lg shrink-0 border" style={{ borderColor: palette.border }}>
+                    <img
+                      src={book.coverUrl || '/default-cover.jpg'}
+                      alt={book.title}
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/default-cover.jpg'; }}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <div className="space-y-2.5 min-w-0 flex-grow">
+                    <p className="text-xs font-bold uppercase tracking-wider" style={{ color: palette.accent }}>
+                      {translateCategory(book.category, t)} · {book.language.toUpperCase()}
+                    </p>
+                    <h2 className="font-serif text-2xl sm:text-3xl font-bold leading-tight">
+                      {book.title}
+                    </h2>
+                    <p className="text-sm font-medium" style={{ color: palette.muted }}>
+                      {t.author}: <span style={{ color: palette.text }}>{book.author}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-mono" style={{ color: palette.muted }}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5" style={{ color: palette.accent }} />
+                        <span>{book.publishedYear}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5" style={{ color: palette.accent }} />
+                        <span>{book.pages} {t.pagesAbbrev}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-5 border-t space-y-3" style={{ borderColor: palette.border }}>
+                  <h3 className="text-xs font-bold uppercase tracking-widest font-sans" style={{ color: palette.muted }}>
+                    {t.synopsis}
+                  </h3>
+                  <div
+                    className="leading-[1.85] tracking-[0.01em] whitespace-pre-line"
+                    style={{ fontSize: `${textFontSizePx}px` }}
+                  >
+                    {highlightText(book.description || t.heroSub, searchQuery)}
+                  </div>
+                </div>
+
+                <div
+                  className="pt-5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-4 font-sans"
+                  style={{ borderColor: palette.border }}
+                >
+                  <p className="text-xs leading-relaxed" style={{ color: palette.muted }}>
+                    {isSampleMode ? t.readerEditorialPreviewSampleNote : t.readerEditorialPreviewNote}
+                  </p>
+                  {isSampleMode && onSubscribe ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClose();
+                        onSubscribe();
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs shadow-md shrink-0 cursor-pointer"
+                      style={{ backgroundColor: palette.accent, color: '#0c1611' }}
+                    >
+                      <Star className="w-3.5 h-3.5 fill-current" />
+                      <span>{t.subscribeNow}</span>
+                    </button>
+                  ) : !isSampleMode ? (
+                    <button
+                      type="button"
+                      onClick={() => localFileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border font-semibold text-xs shrink-0 cursor-pointer"
+                      style={{ borderColor: palette.accent, color: palette.accent }}
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>{t.readerOpenLocal}</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </article>
+          </div>
         ) : (
           /* REFLOWABLE EDITORIAL TEXT MODE */
           <>
@@ -1465,7 +1624,7 @@ export default function EbookReader({
               onClick={handlePrev}
               disabled={textPage === 0}
               className="hidden md:flex items-center justify-center w-16 lg:w-20 h-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-0 cursor-pointer shrink-0"
-              title="Página Anterior"
+              title={t.readerPrevious}
             >
               <ChevronLeft className="w-7 h-7 opacity-60" />
             </button>
@@ -1481,7 +1640,7 @@ export default function EbookReader({
                   style={{ borderColor: palette.border, color: palette.muted }}
                 >
                   <span className="truncate">{book.title}</span>
-                  <span className="tabular-nums shrink-0 ml-4">Secção {textPage + 1}</span>
+                  <span className="tabular-nums shrink-0 ml-4">{textPage + 1} / {isSampleMode ? maxTextPageIndex + 1 : totalTextPages}</span>
                 </div>
 
                 <div
@@ -1492,12 +1651,17 @@ export default function EbookReader({
                 </div>
 
                 <div
-                  className="mt-12 pt-4 border-t text-center text-xs tabular-nums"
+                  className="mt-12 pt-4 border-t text-center text-xs tabular-nums space-y-1"
                   style={{ borderColor: palette.border, color: palette.muted }}
                 >
-                  {isSampleMode
-                    ? `Amostra gratuita · página ${textPage + 1} de ${maxTextPageIndex + 1} (${totalTextPages} no total)`
-                    : `Página ${textPage + 1} de ${totalTextPages}`}
+                  <div>
+                    {isSampleMode
+                      ? `${t.readerFreeSample} · ${textPage + 1} / ${maxTextPageIndex + 1}`
+                      : `${textPage + 1} / ${totalTextPages}`}
+                  </div>
+                  {totalTextPages > 1 && (
+                    <div className="sm:hidden text-[10px] opacity-75">{t.readerSwipeHint}</div>
+                  )}
                 </div>
               </article>
             </div>
@@ -1507,7 +1671,7 @@ export default function EbookReader({
               onClick={handleNext}
               disabled={!isSampleMode && textPage === totalTextPages - 1}
               className="hidden md:flex items-center justify-center w-16 lg:w-20 h-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors disabled:opacity-0 cursor-pointer shrink-0"
-              title="Próxima Página"
+              title={t.readerNext}
             >
               <ChevronRight className="w-7 h-7 opacity-60" />
             </button>
@@ -1531,7 +1695,7 @@ export default function EbookReader({
           style={{ borderColor: palette.border }}
         >
           <ChevronLeft className="w-4 h-4" />
-          <span>Anterior</span>
+          <span>{t.readerPrevious}</span>
         </button>
 
         {/* Center progress slider or EPUB progress bar */}
@@ -1548,30 +1712,36 @@ export default function EbookReader({
                   setPdfPage(parseInt(e.target.value, 10));
                 }}
                 className="flex-grow accent-brand-gold cursor-pointer"
-                aria-label="Selecionar página PDF"
+                aria-label="PDF page"
               />
               <span className="text-xs font-mono tabular-nums whitespace-nowrap" style={{ color: palette.muted }}>
                 {pdfPage}/{effectiveMaxPdfPage} · {displayProgressPercent}%
               </span>
             </>
           ) : activeFormat === 'text' ? (
-            <>
-              <input
-                type="range"
-                min={0}
-                max={Math.max(0, maxTextPageIndex)}
-                value={textPage}
-                onChange={(e) => {
-                  setShowSampleGate(false);
-                  setTextPage(parseInt(e.target.value, 10));
-                }}
-                className="flex-grow accent-brand-gold cursor-pointer"
-                aria-label="Selecionar secção do livro"
-              />
-              <span className="text-xs font-mono tabular-nums whitespace-nowrap" style={{ color: palette.muted }}>
-                {textPage + 1}/{isSampleMode ? maxTextPageIndex + 1 : totalTextPages} · {displayProgressPercent}%
-              </span>
-            </>
+            isEditorialPreview ? (
+              <div className="w-full text-center text-xs font-medium truncate" style={{ color: palette.muted }}>
+                {t.readerEditorialPreviewBadge}
+              </div>
+            ) : (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, maxTextPageIndex)}
+                  value={textPage}
+                  onChange={(e) => {
+                    setShowSampleGate(false);
+                    setTextPage(parseInt(e.target.value, 10));
+                  }}
+                  className="flex-grow accent-brand-gold cursor-pointer"
+                  aria-label="Book section"
+                />
+                <span className="text-xs font-mono tabular-nums whitespace-nowrap" style={{ color: palette.muted }}>
+                  {textPage + 1}/{isSampleMode ? maxTextPageIndex + 1 : totalTextPages} · {displayProgressPercent}%
+                </span>
+              </>
+            )
           ) : (
             <div className="flex items-center gap-3 w-full">
               <div className="flex-grow h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: palette.border }}>
@@ -1591,9 +1761,10 @@ export default function EbookReader({
           type="button"
           onClick={handleNext}
           disabled={
-            !isSampleMode &&
-            ((activeFormat === 'text' && textPage >= totalTextPages - 1) ||
-              (activeFormat === 'pdf' && pdfPage >= pdfTotalPages))
+            (!isSampleMode &&
+              ((activeFormat === 'text' && textPage >= totalTextPages - 1) ||
+                (activeFormat === 'pdf' && pdfPage >= pdfTotalPages))) ||
+            (isEditorialPreview && !isSampleMode)
           }
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold disabled:opacity-35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           style={{ borderColor: palette.border }}
@@ -1602,8 +1773,8 @@ export default function EbookReader({
             {isSampleMode &&
             ((activeFormat === 'text' && textPage >= maxTextPageIndex) ||
               (activeFormat === 'pdf' && pdfPage >= effectiveMaxPdfPage))
-              ? 'Desbloquear'
-              : 'Seguinte'}
+              ? t.subscribeNow
+              : t.readerNext}
           </span>
           <ChevronRight className="w-4 h-4" />
         </button>

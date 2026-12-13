@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { BookOpen, Globe, Moon, Sun, User, Settings, LogOut, Menu, X, Star } from 'lucide-react';
 import { AppLanguage, UserProfile, TranslationSet } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -54,6 +54,38 @@ export default function Header({
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const langDropdownRef = useRef<HTMLDivElement>(null);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (langDropdownOpen && langDropdownRef.current && target && !langDropdownRef.current.contains(target)) {
+        setLangDropdownOpen(false);
+      }
+      if (userDropdownOpen && userDropdownRef.current && target && !userDropdownRef.current.contains(target)) {
+        setUserDropdownOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setLangDropdownOpen(false);
+        setUserDropdownOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [langDropdownOpen, userDropdownOpen]);
+
   const selectedLangInfo = languagesList.find((l) => l.code === currentLang);
   const navLabels = navTranslations[currentLang] || navTranslations.pt;
 
@@ -68,6 +100,8 @@ export default function Header({
   const handleNavClick = (item: { id: string; anchor: string | null }) => {
     setAdminMode(false);
     setMobileMenuOpen(false);
+    setLangDropdownOpen(false);
+    setUserDropdownOpen(false);
 
     if (item.anchor) {
       if (activeTab !== 'home') {
@@ -87,26 +121,27 @@ export default function Header({
 
   return (
     <header className="sticky top-0 z-40 w-full transition-all duration-300 border-b bg-brand-dark text-white border-brand-medium/50 shadow-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-18">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-2 h-16 sm:h-18">
           {/* Brand */}
           <div
             onClick={() => {
               setActiveTab('home');
               setAdminMode(false);
+              setMobileMenuOpen(false);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="flex items-center space-x-3 cursor-pointer group"
+            className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group shrink-0 min-w-0"
           >
-            <div className="p-2.5 rounded-xl bg-brand-medium text-brand-gold group-hover:scale-105 transition-transform shadow-inner border border-brand-gold/20">
-              <BookOpen className="w-6 h-6" />
+            <div className="p-1.5 sm:p-2.5 rounded-xl bg-brand-medium text-brand-gold group-hover:scale-105 transition-transform shadow-inner border border-brand-gold/20 shrink-0">
+              <BookOpen className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <span className="font-serif text-xl sm:text-2xl font-bold tracking-wide text-white group-hover:text-brand-gold transition-colors block">
+            <div className="min-w-0">
+              <span className="font-serif text-[17px] sm:text-2xl font-bold tracking-tight sm:tracking-wide text-white group-hover:text-brand-gold transition-colors block whitespace-nowrap leading-tight">
                 {t.brand}
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-brand-gold block font-semibold leading-none">
-                Editorial Digital
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.2em] text-brand-gold block font-semibold leading-none whitespace-nowrap mt-0.5">
+                {t.editorialSubtitle}
               </span>
             </div>
           </div>
@@ -151,14 +186,19 @@ export default function Header({
 
           {/* Controls & User Area */}
           <div className="hidden lg:flex items-center space-x-3">
-            <PWAInstallButton />
+            <PWAInstallButton t={t} />
 
             {/* Language Selector */}
-            <div className="relative">
+            <div className="relative" ref={langDropdownRef}>
               <button
                 id="lang-selector-btn"
                 type="button"
-                onClick={() => setLangDropdownOpen(!langDropdownOpen)}
+                onClick={() => {
+                  setLangDropdownOpen((prev) => !prev);
+                  setUserDropdownOpen(false);
+                }}
+                aria-expanded={langDropdownOpen}
+                aria-haspopup="listbox"
                 className="flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-brand-medium text-sm text-gray-200 hover:text-white hover:bg-brand-medium/30 transition-all cursor-pointer"
               >
                 <Globe className="w-4 h-4 text-brand-gold" />
@@ -193,18 +233,24 @@ export default function Header({
               type="button"
               onClick={toggleTheme}
               className="p-2 rounded-lg hover:bg-brand-medium/40 transition-colors text-brand-gold cursor-pointer"
-              title="Alternar Tema"
+              title={t.toggleTheme}
+              aria-label={t.toggleTheme}
             >
               {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
             </button>
 
             {/* User Session Buttons */}
             {user ? (
-              <div className="relative">
+              <div className="relative" ref={userDropdownRef}>
                 <button
                   id="user-profile-btn"
                   type="button"
-                  onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  onClick={() => {
+                    setUserDropdownOpen((prev) => !prev);
+                    setLangDropdownOpen(false);
+                  }}
+                  aria-expanded={userDropdownOpen}
+                  aria-haspopup="menu"
                   className={`flex items-center space-x-2 pl-2 pr-3 py-1.5 rounded-full border transition-all cursor-pointer ${
                     user.isAdmin
                       ? 'border-brand-gold bg-brand-gold/10 hover:bg-brand-gold/20'
@@ -222,11 +268,11 @@ export default function Header({
                 {userDropdownOpen && (
                   <div className="absolute right-0 mt-2 w-56 rounded-xl shadow-2xl bg-brand-charcoal border border-brand-medium/50 py-2 z-50 text-gray-200">
                     <div className="px-4 py-2 border-b border-brand-medium/30">
-                      <p className="text-xs text-gray-400">Autenticado como</p>
+                      <p className="text-xs text-gray-400">{t.authenticatedAs}</p>
                       <p className="text-sm font-semibold truncate text-white">{user.email}</p>
                       {user.isSubscribed && (
                         <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-[10px] font-bold bg-brand-gold/20 text-brand-gold border border-brand-gold/40">
-                          {user.subscriptionPlan === 'annual' ? t.annual : t.monthly} Activa
+                          {user.subscriptionPlan === 'annual' ? t.annual : t.monthly} · {t.activePlanSuffix}
                         </span>
                       )}
                     </div>
@@ -288,7 +334,7 @@ export default function Header({
           </div>
 
           {/* Mobile Quick Actions & Menu Button */}
-          <div className="flex lg:hidden items-center space-x-1.5">
+          <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 shrink-0">
             {user?.isAdmin ? (
               <button
                 type="button"
@@ -297,7 +343,7 @@ export default function Header({
                   setActiveTab('admin');
                   setMobileMenuOpen(false);
                 }}
-                className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center space-x-1 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'admin'
                     ? 'bg-brand-gold text-brand-dark border-brand-gold'
                     : 'bg-brand-gold/15 text-brand-gold border-brand-gold/40'
@@ -313,26 +359,30 @@ export default function Header({
                   onOpenAuth();
                   setMobileMenuOpen(false);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-brand-gold text-brand-dark text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-brand-gold text-brand-dark text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.login}
               </button>
             ) : null}
-            <PWAInstallButton />
+            <PWAInstallButton t={t} compact />
             <button
               type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-lg hover:bg-brand-medium/40 text-brand-gold"
+              className="p-1.5 sm:p-2 rounded-lg hover:bg-brand-medium/40 text-brand-gold shrink-0 cursor-pointer"
+              title={t.toggleTheme}
+              aria-label={t.toggleTheme}
             >
-              {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+              {theme === 'light' ? <Moon className="w-4.5 h-4.5 sm:w-5 sm:h-5" /> : <Sun className="w-4.5 h-4.5 sm:w-5 sm:h-5" />}
             </button>
             <button
               id="mobile-menu-btn"
               type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg hover:bg-brand-medium/40 text-brand-gold transition-colors"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="p-1.5 sm:p-2 rounded-lg hover:bg-brand-medium/40 text-brand-gold transition-colors shrink-0 cursor-pointer"
+              aria-label={mobileMenuOpen ? t.close : 'Menu'}
+              aria-expanded={mobileMenuOpen}
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
           </div>
         </div>
@@ -367,10 +417,11 @@ export default function Header({
                   type="button"
                   onClick={() => {
                     onLangChange(lang.code as AppLanguage);
+                    setMobileMenuOpen(false);
                   }}
-                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs ${
+                  className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs cursor-pointer ${
                     currentLang === lang.code
-                      ? 'bg-brand-gold/20 text-brand-gold border border-brand-gold/40'
+                      ? 'bg-brand-gold/20 text-brand-gold border border-brand-gold/40 font-bold'
                       : 'bg-brand-medium/20 text-gray-300 border border-transparent'
                   }`}
                 >

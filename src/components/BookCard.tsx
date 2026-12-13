@@ -1,5 +1,6 @@
 import { MouseEvent } from 'react';
 import { Book, TranslationSet } from '../types';
+import { translateCategory } from '../data/translations';
 import { Lock, Heart, Eye, BookOpen } from 'lucide-react';
 
 interface BookCardProps {
@@ -55,7 +56,8 @@ export default function BookCard({
           type="button"
           onClick={(e) => onToggleFavorite(e, book.id)}
           className="absolute top-3 right-3 p-2.5 rounded-full bg-black/55 backdrop-blur-md text-white hover:text-brand-gold transition-colors shadow-md z-10 cursor-pointer"
-          title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+          title={isFavorite ? t.removeFromFavorites : t.addToFavorites}
+          aria-label={isFavorite ? t.removeFromFavorites : t.addToFavorites}
         >
           <Heart className={`w-4 h-4 ${isFavorite ? 'fill-brand-gold text-brand-gold' : 'text-white'}`} />
         </button>
@@ -92,7 +94,7 @@ export default function BookCard({
 
         <div className="absolute bottom-3 left-3 right-3 text-white z-0 pointer-events-none">
           <p className="text-[11px] font-medium text-brand-gold-light truncate">
-            {flag} {book.language.toUpperCase()} · {book.category} · {book.pages} {t.pagesAbbrev}
+            {flag} {book.language.toUpperCase()} · {translateCategory(book.category, t)} · {book.pages} {t.pagesAbbrev}
           </p>
         </div>
       </div>

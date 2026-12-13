@@ -56,7 +56,7 @@ export default function Footer({
       setNewsletterEmail('');
       setTimeout(() => setNewsletterSubscribed(false), 5000);
     } catch {
-      setNewsletterError('Não foi possível registar o email. Tente novamente.');
+      setNewsletterError(t.newsletterError);
     } finally {
       setNewsletterLoading(false);
     }
@@ -65,7 +65,7 @@ export default function Footer({
   const handleContactSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!contactName.trim() || !contactEmail.trim() || contactMsg.trim().length < 5) {
-      setContactError('Por favor, preencha todos os campos (mensagem com mínimo de 5 caracteres).');
+      setContactError(t.contactValidationError);
       return;
     }
 
@@ -92,34 +92,11 @@ export default function Footer({
       setContactMsg('');
       setTimeout(() => setContactSubmitted(false), 5000);
     } catch {
-      setContactError('Não foi possível enviar a mensagem neste momento.');
+      setContactError(t.contactSendError);
     } finally {
       setContactLoading(false);
     }
   };
-
-  const faqItems = [
-    {
-      q: 'Como funciona a assinatura da Caseiro Editora?',
-      a: 'A assinatura funciona como uma mensalidade de streaming. Ao assinar o plano Mensal (€3,99) ou o plano Anual (€29,99), ganha acesso imediato e ilimitado para ler e descarregar qualquer livro do catálogo em todos os 6 idiomas suportados.'
-    },
-    {
-      q: 'Posso ler os livros de forma offline?',
-      a: 'Sim! Com o plano ativo, pode instalar a aplicação (PWA) ou efetuar o download em PDF e EPUB para ler as obras mesmo sem ligação à Internet.'
-    },
-    {
-      q: 'Posso experimentar um livro antes de assinar?',
-      a: 'Sim! Em qualquer livro do catálogo pode clicar em "Ler Amostra" para ler gratuitamente os primeiros capítulos antes de decidir assinar.'
-    },
-    {
-      q: 'Existe fidelização? Como posso cancelar a assinatura?',
-      a: 'Não existe qualquer fidelização. Pode cancelar a sua assinatura em qualquer momento no seu Painel de Utilizador ("A minha conta").'
-    },
-    {
-      q: 'Como é feita a cobrança das assinaturas?',
-      a: 'As assinaturas são cobradas de forma recorrente (mensal ou anual) exclusivamente através do checkout encriptado oficial do Stripe (Cartão, Apple Pay e Google Pay).'
-    }
-  ];
 
   return (
     <footer className="bg-brand-dark text-white border-t border-brand-medium/40 mt-16 select-text text-left">
@@ -156,7 +133,7 @@ export default function Footer({
                   <input
                     type="email"
                     required
-                    placeholder="O seu email principal..."
+                    placeholder={t.newsletterPlaceholder}
                     value={newsletterEmail}
                     onChange={(e) => setNewsletterEmail(e.target.value)}
                     className="flex-grow px-3 py-2 bg-brand-charcoal text-white placeholder-gray-400 border border-brand-medium/55 rounded-lg text-xs focus:ring-1 focus:ring-brand-gold focus:outline-none"
@@ -164,6 +141,7 @@ export default function Footer({
                   <button
                     type="submit"
                     disabled={newsletterLoading}
+                    aria-label={t.newsletter}
                     className="px-3.5 py-2 bg-brand-gold text-brand-dark hover:bg-brand-gold-light rounded-lg text-xs font-bold transition-all shrink-0 flex items-center space-x-1 disabled:opacity-50 cursor-pointer"
                   >
                     {newsletterLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
@@ -181,7 +159,7 @@ export default function Footer({
             </h5>
 
             <div className="space-y-2">
-              {faqItems.map((item, index) => (
+              {t.faqItems.map((item, index) => (
                 <div
                   key={index}
                   className="rounded-lg border border-brand-medium/35 bg-brand-charcoal/30 overflow-hidden"
@@ -189,7 +167,8 @@ export default function Footer({
                   <button
                     type="button"
                     onClick={() => toggleFaq(index)}
-                    className="w-full flex items-center justify-between px-4 py-3 text-xs sm:text-sm font-bold hover:bg-brand-medium/20 text-white text-left transition-colors cursor-pointer"
+                    aria-expanded={faqOpen === index}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-xs sm:text-sm font-bold hover:bg-brand-medium/20 text-white text-left transition-colors cursor-pointer"
                   >
                     <span>{item.q}</span>
                     {faqOpen === index ? <ChevronUp className="w-4 h-4 text-brand-gold shrink-0" /> : <ChevronDown className="w-4 h-4 text-brand-gold shrink-0" />}
@@ -222,8 +201,8 @@ export default function Footer({
             {contactSubmitted ? (
               <div className="p-4 rounded-xl bg-brand-gold/15 text-brand-gold border border-brand-gold/35 text-xs text-center space-y-2 animate-fade-in">
                 <CheckCircle className="w-5 h-5 mx-auto text-brand-gold" />
-                <h6 className="font-bold">Mensagem Enviada!</h6>
-                <p className="text-xs text-gray-200">A sua mensagem foi registada e entraremos em contacto brevemente.</p>
+                <h6 className="font-bold">{t.contactSentTitle}</h6>
+                <p className="text-xs text-gray-200">{t.contactSentDesc}</p>
               </div>
             ) : (
               <form onSubmit={handleContactSubmit} className="space-y-2.5">
@@ -231,7 +210,7 @@ export default function Footer({
                   type="text"
                   required
                   minLength={2}
-                  placeholder="Nome completo..."
+                  placeholder={t.contactNamePlaceholder}
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
                   className="w-full px-3 py-2 bg-brand-charcoal text-white placeholder-gray-400 border border-brand-medium/55 rounded-lg text-xs focus:ring-1 focus:ring-brand-gold focus:outline-none"
@@ -239,7 +218,7 @@ export default function Footer({
                 <input
                   type="email"
                   required
-                  placeholder="Email de contacto..."
+                  placeholder={t.contactEmailPlaceholder}
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   className="w-full px-3 py-2 bg-brand-charcoal text-white placeholder-gray-400 border border-brand-medium/55 rounded-lg text-xs focus:ring-1 focus:ring-brand-gold focus:outline-none"
@@ -247,7 +226,7 @@ export default function Footer({
                 <textarea
                   required
                   minLength={5}
-                  placeholder="A sua mensagem literária ou dúvida..."
+                  placeholder={t.contactMsgPlaceholder}
                   rows={3}
                   value={contactMsg}
                   onChange={(e) => setContactMsg(e.target.value)}
@@ -259,7 +238,7 @@ export default function Footer({
                   className="w-full py-2 bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-xs rounded-lg transition-all flex items-center justify-center space-x-2 disabled:opacity-50 cursor-pointer"
                 >
                   {contactLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                  <span>{contactLoading ? 'A enviar...' : 'Enviar Mensagem'}</span>
+                  <span>{contactLoading ? t.sending : t.sendMessage}</span>
                 </button>
               </form>
             )}
@@ -267,7 +246,7 @@ export default function Footer({
         </div>
 
         <div className="mt-12 pt-6 border-t border-brand-medium/30 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-200">
-          <p className="font-medium text-gray-200">© {new Date().getFullYear()} Caseiro Editora Limitada. Todos os direitos reservados.</p>
+          <p className="font-medium text-gray-200">© {new Date().getFullYear()} Caseiro Editora Limitada. {t.allRightsReserved}</p>
           <div className="flex space-x-6 font-medium">
             <button
               type="button"

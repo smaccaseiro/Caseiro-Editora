@@ -30,7 +30,7 @@ export default function UserArea({
         {/* Left Column Navigation Tabs */}
         <div className="lg:col-span-3 space-y-2">
           <div className="p-4 rounded-xl bg-brand-medium text-white mb-4 text-left">
-            <p className="text-xs text-brand-gold font-bold uppercase tracking-widest">Utilizador</p>
+            <p className="text-xs text-brand-gold font-bold uppercase tracking-widest">{t.userLabel}</p>
             <h3 className="font-serif font-bold text-lg leading-tight mt-1">{user.name}</h3>
             <p className="text-xs text-gray-300 truncate mt-0.5">{user.email}</p>
           </div>
@@ -45,7 +45,7 @@ export default function UserArea({
             }`}
           >
             <User className="w-4 h-4" />
-            <span>A minha conta</span>
+            <span>{t.myAccount}</span>
           </button>
 
           <button
@@ -93,9 +93,9 @@ export default function UserArea({
           {activeTab === 'profile' && (
             <div className="space-y-8 animate-fade-in text-left">
               <div>
-                <h3 className="font-serif font-bold text-xl sm:text-2xl mb-1">A minha Conta</h3>
+                <h3 className="font-serif font-bold text-xl sm:text-2xl mb-1">{t.myAccount}</h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Gira o estado da sua assinatura e sincronização na nuvem.
+                  {t.myAccountSub}
                 </p>
               </div>
 
@@ -103,25 +103,25 @@ export default function UserArea({
                 <div>
                   <h4 className="text-sm font-bold text-brand-medium dark:text-brand-gold flex items-center space-x-1.5">
                     <Shield className="w-4 h-4" />
-                    <span>Subscrição Digital Premium</span>
+                    <span>{t.premiumSubscriptionTitle}</span>
                   </h4>
                   <div className="mt-2.5 space-y-1">
                     <p className="text-xs">
-                      Estado:{' '}
+                      {t.statusLabel}:{' '}
                       <span className={`font-bold ${user.isSubscribed ? 'text-green-600 dark:text-green-400' : 'text-red-500'}`}>
-                        {user.isSubscribed ? 'Activa' : 'Inativa'}
+                        {user.isSubscribed ? t.statusActive : t.statusInactive}
                       </span>
                     </p>
                     {user.isSubscribed && (
                       <>
                         <p className="text-xs">
-                          Plano:{' '}
+                          {t.planLabel}:{' '}
                           <span className="font-bold uppercase text-brand-gold-dark dark:text-brand-gold-light">
                             {user.subscriptionPlan === 'annual' ? t.annual : t.monthly}
                           </span>
                         </p>
                         <p className="text-xs">
-                          Próxima Renovação:{' '}
+                          {t.nextRenewal}:{' '}
                           <span className="font-medium text-gray-500 dark:text-gray-400">
                             {user.subscriptionRenewal || 'N/A'}
                           </span>
@@ -143,9 +143,9 @@ export default function UserArea({
                   </div>
                 ) : (
                   <div className="md:text-right">
-                    <span className="text-xs text-gray-400 block mb-1">Sem planos ativos</span>
+                    <span className="text-xs text-gray-400 block mb-1">{t.noActivePlans}</span>
                     <p className="text-xs font-semibold text-brand-gold">
-                      Subscreva por €3,99/mês ou €29,99/ano e aceda a todos os livros!
+                      {t.subscribePrompt}
                     </p>
                   </div>
                 )}
@@ -154,16 +154,16 @@ export default function UserArea({
               <div className="border-t border-brand-gray/20 dark:border-brand-medium/10 pt-6">
                 <h4 className="font-serif font-bold text-base mb-3 flex items-center space-x-2">
                   <ShieldCheck className="w-4.5 h-4.5 text-brand-gold" />
-                  <span>Segurança e Autenticação</span>
+                  <span>{t.securityAndAuth}</span>
                 </h4>
                 <div className="p-4 rounded-xl bg-brand-light/60 dark:bg-brand-dark/25 border border-brand-gray/30 dark:border-brand-medium/20 flex items-center space-x-3">
                   <CheckCircle className="w-5 h-5 text-green-500 shrink-0" />
                   <div className="text-xs space-y-0.5">
                     <p className="font-bold text-brand-dark dark:text-white">
-                      Conta protegida por Google Authentication
+                      {t.googleProtectedTitle}
                     </p>
                     <p className="text-gray-500 dark:text-gray-400">
-                      Os seus dados de leitura, favoritos e downloads estão sincronizados com a sua conta verificada ({user.email}).
+                      {t.googleProtectedDesc} ({user.email}).
                     </p>
                   </div>
                 </div>
@@ -175,7 +175,7 @@ export default function UserArea({
             <div className="space-y-6 animate-fade-in text-left">
               <div>
                 <h3 className="font-serif font-bold text-xl sm:text-2xl mb-1">{t.favorites}</h3>
-                <p className="text-xs text-gray-400">Livros guardados na sua estante pessoal.</p>
+                <p className="text-xs text-gray-400">{t.favoritesSub}</p>
               </div>
 
               {favoriteBooks.length > 0 ? (
@@ -202,7 +202,7 @@ export default function UserArea({
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-gray-400 py-12 text-center">Nenhum livro favorito adicionado até ao momento.</p>
+                <p className="text-sm text-gray-400 py-12 text-center">{t.favoritesEmpty}</p>
               )}
             </div>
           )}
@@ -211,7 +211,7 @@ export default function UserArea({
             <div className="space-y-6 animate-fade-in text-left">
               <div>
                 <h3 className="font-serif font-bold text-xl sm:text-2xl mb-1">{t.readingHistory}</h3>
-                <p className="text-xs text-gray-400">Retome a leitura exatamente onde parou.</p>
+                <p className="text-xs text-gray-400">{t.historySub}</p>
               </div>
 
               {user.readingHistory.length > 0 ? (
@@ -234,7 +234,7 @@ export default function UserArea({
                           />
                           <div>
                             <h4 className="font-serif font-bold text-sm text-brand-dark dark:text-white">{matchedBook.title}</h4>
-                            <p className="text-xs text-gray-400">{matchedBook.author} · Lido {hist.progress}%</p>
+                            <p className="text-xs text-gray-400">{matchedBook.author} · {t.readPercent} {hist.progress}%</p>
 
                             <div className="w-48 bg-gray-200 dark:bg-brand-charcoal rounded-full h-1.5 mt-2 overflow-hidden border border-brand-gray/20">
                               <div className="bg-brand-gold h-1.5 rounded-full" style={{ width: `${hist.progress}%` }} />
@@ -247,14 +247,14 @@ export default function UserArea({
                           onClick={() => onReadBook(matchedBook)}
                           className="px-4 py-2 rounded-lg bg-brand-gold hover:bg-brand-gold-light text-brand-dark font-bold text-xs shadow-xs text-center shrink-0 cursor-pointer"
                         >
-                          Continuar
+                          {t.continueBtn}
                         </button>
                       </div>
                     );
                   })}
                 </div>
               ) : (
-                <p className="text-sm text-gray-400 py-12 text-center">Histórico de leitura vazio.</p>
+                <p className="text-sm text-gray-400 py-12 text-center">{t.historyEmpty}</p>
               )}
             </div>
           )}
@@ -263,7 +263,7 @@ export default function UserArea({
             <div className="space-y-6 animate-fade-in text-left">
               <div>
                 <h3 className="font-serif font-bold text-xl sm:text-2xl mb-1">{t.downloads}</h3>
-                <p className="text-xs text-gray-400">E-books descarregados para o seu dispositivo em formato seguro.</p>
+                <p className="text-xs text-gray-400">{t.downloadsSub}</p>
               </div>
 
               {downloadedBooks.length > 0 ? (
@@ -284,7 +284,7 @@ export default function UserArea({
                           <h4 className="font-serif font-bold text-sm text-brand-dark dark:text-white">{b.title}</h4>
                           <p className="text-xs text-gray-400">{b.author} · {b.pages} {t.pagesAbbrev}</p>
                           <span className="inline-block text-[10px] font-bold text-green-500 mt-1">
-                            ✓ Disponível Offline
+                            ✓ {t.availableOffline}
                           </span>
                         </div>
                       </div>
@@ -313,14 +313,14 @@ export default function UserArea({
                           onClick={() => onReadBook(b)}
                           className="px-4 py-2 rounded-lg bg-brand-medium hover:bg-brand-dark text-white font-semibold text-xs cursor-pointer transition-colors"
                         >
-                          Ler
+                          {t.readBtn}
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-gray-400 py-12 text-center">Nenhum download efetuado.</p>
+                <p className="text-sm text-gray-400 py-12 text-center">{t.downloadsEmpty}</p>
               )}
             </div>
           )}
